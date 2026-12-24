@@ -1,6 +1,6 @@
 /* Outside the glasshouse it is day (or dusk, when there is moonlight); inside it is shade.
    Yellow and pale blue belong to light alone: nothing else on the page uses them. */
-@font-face { font-family: Ysabeau; src: url(../font/ysabeau.woff2) format('woff2'); font-weight: 1 1000; font-display: swap; }
+@font-face { font-family: Ysabeau; src: url(../font/ysabeau.woff2) format('woff2'); font-weight: 500 600; font-display: swap; }
 :root {
   --page: #d3e3db; --ink: #14302a; --soft: #41605a; --paint: #fafcf8; --rebate: #b7cbc2; --sheet: #fafcf8; --bench: #b5c7c0; --place: #9db3ab; --line: #14302a1f;
   --shaft: #fbe9a2; --leaving: #f3e9b8; --moonshaft: #bfe0ea; --floor: #1f403a; --floor2: #1a3934; --grout: #132c28; --sunlit: #57794c; --sunlit2: #4f7047;

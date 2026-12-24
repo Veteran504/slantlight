@@ -52,4 +52,4 @@ The play test has only been run in Edge on Windows, at phone, tablet and desktop
 
 ## Credits
 
-MIT licence. The font is [Ysabeau Office](https://github.com/CatharsisFonts/Ysabeau) by Christian Thalmann, under the [SIL Open Font License](docs/font/LICENSE.txt).
+MIT licence. The font is [Ysabeau Office](https://github.com/CatharsisFonts/Ysabeau) by Christian Thalmann, cut down to the characters the game uses, under the [SIL Open Font License](docs/font/LICENSE.txt).

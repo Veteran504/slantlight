@@ -27,5 +27,9 @@ test('text can be read everywhere, also where a band of light runs behind it', (
 test('every module the page needs is fetched at once, not one after another', () => {
   const need = new Set(), walk = (f) => { if (need.has(f)) return; need.add(f); for (const [, g] of read(`js/${f}`).matchAll(/^import [^;]*?from '\.\/([\w-]+\.js)'/gm)) walk(g); };
   walk('app.js'); need.delete('app.js');
-  assert.deepEqual([...read('index.html').matchAll(/modulepreload" href="js\/([\w-]+\.js)"/g)].map((m) => m[1]).sort(), [...need].sort());
+  assert.deepEqual([...read('index.html').matchAll(/modulepreload" fetchpriority="low" href="js\/([\w-]+\.js)"/g)].map((m) => m[1]).sort(), [...need].sort());
+});
+test('the page only uses characters the font was cut down to', () => {
+  const kept = /^[\x20-\x7e\n\u00a0\u2018\u2019\u201c\u201d\u2013\u2014\u2026\u00d7\u00b7]*$/, html = read('index.html').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '');
+  assert.match(html, kept); for (const f of ['app.js', 'game.js', 'lessons.js', 'practice.js', 'view.js']) assert.match(read(`js/${f}`), kept, f);
 });
