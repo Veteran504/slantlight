@@ -79,11 +79,11 @@ export class Game {
     const aim = s.placed.find(([c, x]) => this.placed.has(c) && this.placed.get(c).slant !== x.slant);
     const bolt = this.p.bolted.find((b) => s.turned.includes(b.cell) !== this.turned.has(b.cell));
     let h = null;
-    if (stray !== undefined && !(missing && this.left[missing[1].type] > 0)) h = { cell: stray, text: 'One of the shortest solutions leaves this square empty.' };
-    else if (missing) h = { cell: missing[0], text: 'One of your pieces belongs on this square.' };
-    else if (kind) h = { cell: kind[0], text: 'The other kind of piece belongs on this square.' };
-    else if (aim) h = { cell: aim[0], text: 'This piece should lean the other way.' };
-    else if (bolt) h = { cell: bolt.cell, text: 'This bolted piece should lean the other way.' };
+    if (stray !== undefined && !(missing && this.left[missing[1].type] > 0)) h = { cell: stray, text: 'One of the shortest solutions leaves this square empty' };
+    else if (missing) h = { cell: missing[0], text: 'One of your pieces belongs on this square' };
+    else if (kind) h = { cell: kind[0], text: 'The other kind of piece belongs on this square' };
+    else if (aim) h = { cell: aim[0], text: 'This piece should lean the other way' };
+    else if (bolt) h = { cell: bolt.cell, text: 'This bolted piece should lean the other way' };
     // Asking again without changing anything gets the same answer for free.
     const now = JSON.stringify([[...this.placed], [...this.turned]]);
     if (h && this.hinted !== now) { this.hints++; this.hinted = now; }

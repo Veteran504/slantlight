@@ -3,31 +3,41 @@ import { puzzleOf } from './daily.js';
 import { Game } from './game.js';
 import { LESSONS, lessonsFor } from './lessons.js';
 import { clock, DAYS, Record, shareText, streaks, summary } from './record.js';
-import { BoardView, calm, flowerArt, pieceArt } from './view.js';
+import { bouquet, flowerArt } from './flowers.js';
+import { BoardView, calm, pieceArt } from './view.js';
 
 const $ = (id) => document.getElementById(id);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const nice = (day) => `${DAYS[weekday(day)]} ${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]}${day.slice(0, 4) === today().slice(0, 4) ? '' : ` ${day.slice(0, 4)}`}`;
 const store = (() => { try { return window.localStorage; } catch { return { getItem() { throw 0; }, setItem() { throw 0; } }; } })();
 const NAMES = { mirror: ['Mirror', 'Mirrors'], half: ['Half-mirror', 'Half-mirrors'] };
+const dark = matchMedia('(prefers-color-scheme: dark)');
+/** Dusk outside on days with moonlight, and whenever the device asks for dark. */
+function sky() {
+  document.documentElement.dataset.sky = dark.matches || game?.p.windows.some((w) => w.light) ? 'dusk' : 'day';
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--page').trim();
+}
+dark.addEventListener('change', () => sky());
 
 const record = new Record(store);
 let game, day = null, lesson = null, selected = null, kind = 'mirror', knownToday = today(), ticking = null, winTimer = null, request = 0;
 /** The day that was open when midnight passed: it stays playable, with a button to the new one. */
 let leftOpen = null;
+/** The first board of a visit is lit from outside in; later ones are simply there. */
+let first = true;
 
-const view = new BoardView($('board'), { lift: takeBack });
+const view = new BoardView($('board'), $('sky'), { lift: takeBack });
 const say = (text) => { $('say').textContent = text; };
 
 // --- drawing ---
 function draw(options) {
-  const ms = view.draw(game.pieces, { selected, ...options });
-  const open = game.light.lit.size, all = game.p.flowers.length, left = game.left;
-  $('open').textContent = `${open} of ${all} open`;
+  const ms = view.draw(game.pieces, { selected: game.done ? null : selected, ...options });
+  const left = game.left, types = Object.keys(game.p.tray).filter((t) => game.p.tray[t]);
   $('moves').textContent = `${game.moves} ${game.moves === 1 ? 'move' : 'moves'}`;
   if (!(left[kind] > 0)) kind = left.mirror > 0 ? 'mirror' : left.half > 0 ? 'half' : kind;
-  $('tray').innerHTML = Object.keys(game.p.tray).filter((t) => game.p.tray[t]).map((t) => `<button type="button" class="slot" data-type="${t}" aria-pressed="${kind === t && left[t] > 0}" aria-label="${left[t]} ${NAMES[t][left[t] === 1 ? 0 : 1].toLowerCase()} left" ${left[t] && !game.done ? '' : 'disabled'}>
-    <svg viewBox="-32 -32 64 64" aria-hidden="true" fill="none">${pieceArt(t, 0, false)}</svg><span><b>${left[t]}</b> <i>${NAMES[t][left[t] === 1 ? 0 : 1].toLowerCase()}</i></span></button>`).join('');
+  // The pieces lie in the tray themselves; a used one leaves its place empty.
+  $('tray').innerHTML = types.map((t) => { const name = NAMES[t][game.p.tray[t] === 1 ? 0 : 1]; return `<button type="button" class="slot" data-type="${t}" ${types.length > 1 ? `aria-pressed="${kind === t && left[t] > 0}"` : ''} aria-label="${name}, ${left[t]} left" ${left[t] && !game.done ? '' : 'disabled'}>
+    <span class="lie">${Array.from({ length: game.p.tray[t] }, (_, i) => `<svg viewBox="-24 -24 48 48" aria-hidden="true" fill="none">${i < left[t] ? pieceArt(t, 0, false) : '<path class="gone" d="M-16 16L16 -16"/>'}</svg>`).join('')}</span><span>${name}</span></button>`; }).join('');
   $('back').disabled = game.done || !game.placed.has(selected);
   $('undo').disabled = game.done || !game.past.length;
   $('reset').disabled = game.done || (!game.placed.size && !game.turned.size);
@@ -40,7 +50,7 @@ function acted(ok) {
   view.mark(null);
   const ms = draw(), left = game.p.flowers.length - game.light.lit.size;
   startClock(); keep();
-  if (game.done) win(ms); else say(left === 1 ? 'One flower is still closed.' : `${left} flowers are still closed.`);
+  if (game.done) win(ms); else say(`${game.p.flowers.length - left} of ${game.p.flowers.length} flowers open`);
 }
 /** A game knows its own day; a lesson has none and is never saved. */
 function keep() { if (game?.day && (game.moves || game.hints || game.done)) record.keep(game.day, game.save()); }
@@ -52,7 +62,7 @@ function press(cell) {
   if (piece) { selected = piece.bolted ? null : cell; acted(game.turn(cell)); return; }
   if (view.buttons[cell].classList.contains('shut')) { selected = null; draw({ still: true }); return; }
   if (!(game.left[kind] > 0)) {
-    say('Your tray is empty. Take a piece back, or drag one to another square.');
+    say('Your tray is empty. Take a piece back, or drag one to another square');
     $('tray').classList.remove('nudge'); void $('tray').offsetWidth; $('tray').classList.add('nudge');
     return;
   }
@@ -73,7 +83,10 @@ function dragging(root, begin) {
     drag = { ...from, id: e.pointerId, x: e.clientX, y: e.clientY, ghost: null };
   });
 }
-let drag = null, swallow = false;
+let drag = null;
+/** After a drag the browser may still send a click for it, sometimes late. It is ignored until the next real press. */
+let dragEnded = -1e9;
+for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { dragEnded = -1e9; }, true);
 addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   if (!drag.ghost && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 9) {
@@ -93,7 +106,7 @@ function drop(e, cancelled) {
   const d = drag; drag = null;
   if (!d.ghost) return;
   d.ghost.remove(); document.body.classList.remove('dragging'); view.mark(null);
-  swallow = true; setTimeout(() => { swallow = false; }, 0);
+  dragEnded = performance.now();
   if (cancelled) return;
   // A finger that slid a little but never left its square or slot meant to tap.
   const finger = view.cellAt(e.clientX, e.clientY), slot = document.elementFromPoint(e.clientX, e.clientY)?.closest('.slot');
@@ -106,7 +119,7 @@ function drop(e, cancelled) {
 }
 addEventListener('pointerup', (e) => drop(e, false));
 addEventListener('pointercancel', (e) => drop(e, true));
-addEventListener('click', (e) => { if (swallow) { e.stopPropagation(); e.preventDefault(); } }, true);
+addEventListener('click', (e) => { if (performance.now() - dragEnded < 600) { e.stopPropagation(); e.preventDefault(); } }, true);
 dragging(view.cells, (e) => { const cell = Number(e.target.dataset.cell), x = game.placed.get(cell); return x && { cell, ...x }; });
 dragging($('tray'), (e) => { const type = e.target.closest('.slot')?.dataset.type; return type && game.left[type] > 0 && { type, slant: 0 }; });
 
@@ -144,13 +157,13 @@ async function openDay(d, { lessons = true } = {}) {
   if (todo.length) { teach(todo, 0, () => openDay(d, { lessons: false })); return; }
   game = new Game(p, record.game(d));
   game.day = d;
-  $('date').textContent = `${DAYS[weekday(d)]} ${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1].slice(0, 3)}${d.slice(0, 4) === today().slice(0, 4) ? '' : ` ${d.slice(0, 4)}`}`; $('number').textContent = `Puzzle ${numberOf(d)}`;
+  $('date').textContent = nice(d); $('number').textContent = `Puzzle ${numberOf(d)}`;
   $('lesson').hidden = true; document.body.classList.remove('teaching');
   $('fresh').hidden = d === today() || d !== leftOpen;
   const hash = d === today() ? '' : `#${d}`;
   if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
-  view.rest(); view.show(p); draw({ still: true });
-  if (game.done) { view.celebrate(); say('Solved.'); $('result-open').hidden = false; } else { $('result-open').hidden = true; if (game.moves) startClock(); say(`Open all ${p.flowers.length} flowers. Fewest moves: ${p.moves}.`); }
+  sky(); view.rest(); view.show(p, d); draw(first && !game.done ? { arrive: true } : { still: true }); first = false;
+  if (game.done) { view.celebrate(); say('Every flower is open'); $('result-open').hidden = false; } else { $('result-open').hidden = true; if (game.moves) startClock(); say(`Open ${p.flowers.length} flowers. Fewest moves: ${p.moves}`); }
 }
 function teach(list, i, then) {
   stopClock(); clearTimeout(winTimer); request++;
@@ -161,7 +174,7 @@ function teach(list, i, then) {
   $('lesson').hidden = false; $('lesson-title').textContent = l.title; $('lesson-text').textContent = l.say;
   $('lesson-next').hidden = true; $('lesson-skip').hidden = false; $('result-open').hidden = true; $('fresh').hidden = true;
   $('date').textContent = 'Lesson'; $('number').textContent = `${i + 1} of ${list.length}`;
-  view.rest(); view.show(l.p); draw({ still: true }); say('');
+  sky(); view.rest(); view.show(l.p); draw(first ? { arrive: true } : { still: true }); first = false; say('');
 }
 function leaveLesson(all) {
   const { list, i, then } = lesson;
@@ -174,11 +187,11 @@ $('lesson-skip').onclick = () => leaveLesson(true);
 function win(ms) {
   stopClock(); selected = null;
   if (lesson) {
-    winTimer = setTimeout(() => { view.celebrate(); $('lesson-text').textContent = lesson.list[lesson.i].done; $('lesson-next').textContent = lesson.i + 1 < lesson.list.length ? 'Next lesson' : 'Play'; $('lesson-next').hidden = false; $('lesson-skip').hidden = true; $('lesson-next').focus(); say('Solved.'); }, ms + 120);
+    winTimer = setTimeout(() => { view.celebrate(); $('lesson-text').textContent = lesson.list[lesson.i].done; $('lesson-next').textContent = lesson.i + 1 < lesson.list.length ? 'Next lesson' : 'Play'; $('lesson-next').hidden = false; $('lesson-skip').hidden = true; $('lesson-next').focus(); say('Solved'); }, ms + 120);
     return;
   }
   record.finish(day, { moves: game.moves, ms: Math.round(game.ms), hints: game.hints, fewest: game.p.moves, onTime: day === today() });
-  keep(); say('Every flower is open.'); $('result-open').hidden = false;
+  keep(); say('Every flower is open'); $('result-open').hidden = false;
   winTimer = setTimeout(() => { view.celebrate(); winTimer = setTimeout(showResult, calm() ? 300 : 1300); }, ms + 120);
 }
 
@@ -188,22 +201,23 @@ for (const d of document.querySelectorAll('dialog')) d.addEventListener('click',
 function showResult() {
   const r = record.data.results[day] ?? { moves: game.moves, ms: game.ms, hints: game.hints, fewest: game.p.moves, onTime: false }, extra = r.moves - r.fewest;
   $('result-title').textContent = extra <= 0 ? 'Not a move wasted' : extra <= 3 ? 'All in bloom' : 'You got there';
-  $('result-flowers').innerHTML = game.p.flowers.map((f) => `<svg viewBox="-28 -28 56 56" fill="none">${flowerArt(f.light, true)}</svg>`).join('');
-  $('result-text').textContent = extra <= 0 ? `${r.moves} moves, the fewest possible.` : `${r.moves} moves. The fewest possible is ${r.fewest}.`;
-  $('r-time').textContent = clock(r.ms); $('r-hints').textContent = r.hints; $('r-streak').textContent = streaks(record.data.results, today()).now;
-  $('copied').textContent = record.kept ? '' : 'This browser is not letting the page save, so your streak will be lost when you leave.';
+  $('result-flowers').innerHTML = bouquet(game.p.flowers, day);
+  $('result-text').textContent = extra <= 0 ? `${r.moves} moves, the fewest possible` : `${r.moves} moves. The fewest possible is ${r.fewest}`;
+  const run = streaks(record.data.results, today()).now;
+  $('result-more').textContent = `${clock(r.ms)}, ${r.hints ? `${r.hints} ${r.hints === 1 ? 'hint' : 'hints'}` : 'no hints'}${run > 1 ? `, ${run} days in a row` : ''}`;
+  $('copied').textContent = record.kept ? '' : 'This browser is not letting the page save, so your streak will be lost when you leave';
   countdown(); show('result');
 }
 $('result-open').onclick = showResult;
 $('share').onclick = async () => {
   const text = shareText(day, game.p, record.data.results[day], streaks(record.data.results, today()).now, location.origin + location.pathname + (day === today() ? '' : `#${day}`));
   if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  try { await navigator.clipboard.writeText(text); $('copied').textContent = 'Copied. Paste it anywhere.'; }
+  try { await navigator.clipboard.writeText(text); $('copied').textContent = 'Copied. Paste it anywhere'; }
   catch { $('copied').textContent = 'Copying is blocked here. Select the text below.'; $('plain').hidden = false; $('plain').value = text; $('plain').select(); }
 };
 $('stats-open').onclick = () => {
   const s = summary(record.data.results, today());
-  $('stats-list').innerHTML = [[s.solved, 'solved'], [s.now, s.now === 1 ? 'day in a row' : 'days in a row'], [s.best, 'longest streak'], [s.fewest, 'in the fewest moves'], [s.unaided, 'without hints'], [s.median === null ? '–' : clock(s.median), 'typical time']].map(([n, t]) => `<div><dd>${n}</dd><dt>${t}</dt></div>`).join('');
+  $('stats-list').innerHTML = [['Puzzles solved', s.solved], ['In the fewest moves', s.fewest], ['Without hints', s.unaided], ['Days in a row', s.now], ['Longest run of days', s.best], ['Typical time', s.median === null ? 'none yet' : clock(s.median)]].map(([t, n]) => `<div><dt>${t}</dt><dd>${n}</dd></div>`).join('');
   $('stats-note').textContent = s.solved ? 'A streak counts puzzles solved on their own day. Everything is kept on this device only.' : 'Solve your first puzzle and it shows up here. Everything is kept on this device only.';
   show('stats');
 };
@@ -213,10 +227,10 @@ function drawMonth() {
   const [y, m] = month.split('-').map(Number), first = `${month}-01`, days = new Date(Date.UTC(y, m, 0)).getUTCDate(), now = today();
   $('month').textContent = `${MONTHS[m - 1]} ${y}`;
   $('month-back').disabled = month <= FIRST_DAY.slice(0, 7); $('month-on').disabled = month >= now.slice(0, 7);
-  $('days').innerHTML = DAYS.map((d) => `<span aria-hidden="true">${d.slice(0, 2)}</span>`).join('') + '<i></i>'.repeat(weekday(first)) + Array.from({ length: days }, (_, i) => {
+  $('days').innerHTML = DAYS.map((d) => `<b aria-hidden="true">${d.slice(0, 2)}</b>`).join('') + '<i></i>'.repeat(weekday(first)) + Array.from({ length: days }, (_, i) => {
     const d = addDays(first, i), r = record.data.results[d], begun = !r && record.game(d), out = d < FIRST_DAY || d > now;
     const state = r ? (r.moves <= r.fewest ? 'best' : 'solved') : begun ? 'begun' : '';
-    return `<button type="button" data-day="${d}" class="${state}${d === day ? ' here' : ''}" ${out ? 'disabled' : ''} aria-label="${nice(d)}${out ? '' : r ? `, solved in ${r.moves} moves${r.moves <= r.fewest ? ', the fewest possible' : ''}` : begun ? ', begun' : ', not played'}">${i + 1}${r ? `<svg viewBox="-28 -28 56 56" fill="none" aria-hidden="true">${state === 'best' ? STAR : flowerArt(0, true)}</svg>` : ''}</button>`;
+    return `<button type="button" data-day="${d}" class="${state}${d === day ? ' here' : ''}" ${out ? 'disabled' : ''} aria-label="${nice(d)}${out ? '' : r ? `, solved in ${r.moves} moves${r.moves <= r.fewest ? ', the fewest possible' : ''}` : begun ? ', begun' : ', not played'}">${r || begun ? `<svg viewBox="-27 -27 54 54" fill="none" aria-hidden="true">${flowerArt(weekday(d) > 4 ? 1 : 0, Boolean(r), d, false)}</svg>` : ''}<span>${i + 1}${state === 'best' ? `<svg viewBox="-28 -28 56 56" aria-hidden="true">${STAR}</svg>` : ''}</span></button>`;
   }).join('');
 }
 $('month-back').onclick = () => { month = addDays(`${month}-01`, -1).slice(0, 7); drawMonth(); };
@@ -224,12 +238,13 @@ $('month-on').onclick = () => { month = addDays(`${month}-28`, 5).slice(0, 7); d
 $('archive-open').onclick = () => { month = (day ?? today()).slice(0, 7); drawMonth(); show('archive'); };
 $('days').onclick = (e) => { const d = e.target.closest('button')?.dataset.day; if (d) { $('archive').close(); openDay(d); } };
 $('help-open').onclick = () => show('help');
-$('lessons').innerHTML = LESSONS.map((l, i) => `<button type="button" data-i="${i}">${l.title.replace('New: the', 'The').replace('New: m', 'M')}</button>`).join('');
+$('lessons').innerHTML = LESSONS.map((l, i) => `<button type="button" data-i="${i}">${l.title}</button>`).join('');
 $('lessons').onclick = (e) => { const i = e.target.dataset.i; if (i !== undefined) { keep(); $('help').close(); const d = day ?? today(); teach([LESSONS[i]], 0, () => openDay(d)); } };
 $('fresh').onclick = () => openDay(today());
 
 const asked = () => { const d = location.hash.slice(1); return isDay(d) && d >= FIRST_DAY && d <= today() ? d : today(); };
 addEventListener('hashchange', () => openDay(asked()));
+for (const s of document.querySelectorAll('[data-art]')) { const [t, k] = s.dataset.art.split(' '); s.innerHTML = t === 'flower' ? flowerArt(Number(k), true) : pieceArt(t, 0, Boolean(k)); }
 $('help-link').href = 'https://github.com/Veteran504/slantlight';
 openDay(asked());
 if ('serviceWorker' in navigator) {

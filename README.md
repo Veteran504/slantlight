@@ -1,15 +1,16 @@
 # Slantlight
 
-A daily puzzle of light and mirrors. Put a few mirrors in a shaded greenhouse and lead the light to every flower.
+A daily puzzle of light and mirrors. It is day outside and shade inside the glasshouse: put down a few mirrors and lead the light to every flower.
 
 **[Play it here](https://veteran504.github.io/slantlight/)**: free, no account, no ads, no tracking, and it works offline after the first visit.
 
-![A solved puzzle: sunlight and moonlight turn on mirrors and open four flowers](media/screenshot.png)
+![A solved puzzle: sunlight falls through a window of the glasshouse, turns on mirrors and opens four flowers](media/screenshot.png)
 
 - One new puzzle a day, the same for everyone, changing at midnight on your own clock.
 - About two to five minutes. Monday is gentle, Sunday is not.
 - Half-mirrors, which split the light, join on Wednesday. Moonlight, which opens its own flowers, joins at the weekend. Each comes with a short lesson you play.
 - Play by touch, mouse or keyboard. Sun and moon differ in shape and pattern, not only in colour.
+- Every day has its own flower. Solve the puzzle and it joins your page of past days.
 - Past days, streaks and statistics are kept on your device and nowhere else.
 
 ## How puzzles are made
@@ -42,8 +43,9 @@ The play test has only been run in Edge on Windows, at phone, tablet and desktop
 | `solver.js` | the complete search |
 | `generator.js` | puzzles from dates, and the plan for each weekday |
 | `game.js`, `record.js` | moves, undo, hints; results and streaks |
+| `flowers.js` | the flower variety of each day |
 | `view.js`, `app.js` | drawing and input |
 
 ## Credits
 
-MIT licence. The font is [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) by Mathieu Triay, under the [SIL Open Font License](docs/font/LICENSE.txt).
+MIT licence. The font is [Ysabeau Office](https://github.com/CatharsisFonts/Ysabeau) by Christian Thalmann, under the [SIL Open Font License](docs/font/LICENSE.txt).

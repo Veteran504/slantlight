@@ -1,6 +1,6 @@
 {
   "name": "slantlight",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "A daily light-and-mirrors puzzle in the browser.",
   "type": "module",
@@ -14,7 +14,7 @@
   },
   "license": "MIT",
   "devDependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/ysabeau-office": "^5.3.1",
     "axe-core": "^4.14.1",
     "playwright-core": "^1.66.1"
   }

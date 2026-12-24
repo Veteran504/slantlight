@@ -33,9 +33,10 @@ async function open(name, size, { touch = false, seen = ['mirror', 'bolted', 'ha
 async function layout({ page, name }, label) {
   const r = await page.evaluate(() => {
     const small = [...document.querySelectorAll('button')].filter((b) => b.offsetParent && !b.closest('dialog:not([open])')).map((b) => [b, b.getBoundingClientRect()]).filter(([, q]) => q.width < 40 || q.height < 40).map(([b, q]) => `${b.id || b.dataset.cell || b.textContent} ${Math.round(q.width)}x${Math.round(q.height)}`);
-    return { over: document.documentElement.scrollWidth - innerWidth, tall: document.documentElement.scrollHeight - innerHeight, small };
+    const g = document.querySelector('.grout').getBoundingClientRect(), c = document.querySelector('.cells').getBoundingClientRect(), off = Math.max(...['left', 'top', 'right', 'bottom'].map((k) => Math.abs(g[k] - c[k])));
+    return { off, over: document.documentElement.scrollWidth - innerWidth, tall: document.documentElement.scrollHeight - innerHeight, small };
   });
-  check(r.over <= 0, `${name} ${label}: ${r.over}px too wide`); check(r.tall <= 0, `${name} ${label}: ${r.tall}px too tall`); check(!r.small.length, `${name} ${label}: small targets ${r.small.slice(0, 4)}`);
+  check(r.off < 1.5, `${name} ${label}: squares are ${r.off.toFixed(1)}px off the drawing`); check(r.over <= 0, `${name} ${label}: ${r.over}px too wide`); check(r.tall <= 0, `${name} ${label}: ${r.tall}px too tall`); check(!r.small.length, `${name} ${label}: small targets ${r.small.slice(0, 4)}`);
 }
 /** Plays the shortest solution by pressing squares. */
 async function play(t, p) {
@@ -75,7 +76,7 @@ const jobs = {
     }
   },
   async touch768() {
-    const d = latest(6), p = await puzzleOf(d), t = await open('768', { width: 768, height: 1024 }, { touch: true, day: d });
+    const d = latest(6), p = await puzzleOf(d), results = Object.fromEntries(Array.from({ length: 23 }, (_, i) => [`2026-12-${String(i + 1).padStart(2, '0')}`, { moves: i % 3 ? 5 : 8, ms: 2e5, hints: 0, fewest: 5, onTime: true }]).filter((x, i) => i % 5 && x[0] !== d)), t = await open('768', { width: 768, height: 1024 }, { touch: true, day: d, results });
     await t.shot('start'); await layout(t, 'board'); await play(t, p); await won(t, p, d); await t.press(t.page.locator('#result [data-close]'));
     for (const b of ['archive', 'stats', 'help']) { await t.press(t.page.locator(`#${b}-open`)); await t.page.waitForTimeout(250); await t.shot(b); await layout(t, b); await t.press(t.page.locator(`#${b} [data-close]`)); }
   },
@@ -106,14 +107,14 @@ const jobs = {
     const t = await open('offline', { width: 390, height: 700 }, { touch: true }), p = await puzzleOf(today());
     await t.page.evaluate(async () => { await navigator.serviceWorker.ready; while (!navigator.serviceWorker.controller) await new Promise((r) => setTimeout(r, 50)); });
     await t.context.setOffline(true); await t.page.reload(); await t.page.waitForSelector('.cells button'); await play(t, p); await won(t, p, 'offline');
-    check(await t.page.evaluate(() => document.fonts.check('16px Bricolage')), 'offline: font missing');
+    check(await t.page.evaluate(() => document.fonts.check('16px Ysabeau')), 'offline: font missing');
   },
   async midnight() {
     const eve = new Date(2026, 11, 24, 23, 59, 30), t = await open('midnight', { width: 390, height: 844 }, { touch: true, clock: eve, results: { '2026-12-23': { moves: 4, ms: 9000, hints: 0, fewest: 4, onTime: true } } });
     const p = await puzzleOf('2026-12-24'); await play(t, p); check(await t.page.locator('#fresh').isHidden(), 'midnight: too early');
-    await t.page.clock.runFor(3000); await t.page.waitForSelector('#result[open]'); check(await t.page.textContent('#r-streak') === '2', 'midnight: streak'); await t.press(t.page.locator('#result [data-close]'));
+    await t.page.clock.runFor(3000); await t.page.waitForSelector('#result[open]'); check((await t.page.textContent('#result-more')).includes('2 days in a row'), 'midnight: streak'); await t.press(t.page.locator('#result [data-close]'));
     await t.page.clock.runFor(40000); check(await t.page.locator('#fresh').isVisible(), 'midnight: no button for the new puzzle'); await t.press(t.page.locator('#fresh'));
-    await t.page.clock.runFor(500); check((await t.page.textContent('#date')).includes('25 Dec'), `midnight: ${await t.page.textContent('#date')}`);
+    await t.page.clock.runFor(500); check((await t.page.textContent('#date')).includes('25 December'), `midnight: ${await t.page.textContent('#date')}`);
   },
   /** Solves every lesson as a new player on a Sunday, then looks at the real puzzle. */
   async newcomer() {
@@ -141,6 +142,7 @@ const jobs = {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(12) });
     for (const x of [16, 20, 25]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(x) });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.waitForTimeout(80);
+    await t.cell(c).evaluate((b) => b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))); // the browser's own click, arriving late
     const after = await t.cell(c).getAttribute('aria-label'); check(await t.cell(c).getAttribute('class') === 'mine' && after !== before, `slide: ${after}`);
     await t.press(page.locator('#stats-open')); const q = await page.locator('#stats').boundingBox(); await page.touchscreen.tap(q.x + 6, q.y + q.height / 2); check(await page.locator('#stats').isVisible(), 'slide: dialog closed from inside'); await page.touchscreen.tap(q.x + 20, q.y - 30); check(!(await page.locator('#stats').isVisible()), 'slide: dialog did not close from outside');
   },
