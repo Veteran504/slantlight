@@ -23,15 +23,18 @@ function start() {
   } catch { worker = null; }
 }
 async function here(level, seed) {
-  const [{ practice }, { encode }] = await Promise.all([import('./generator.js'), import('./codec.js')]);
-  try { return encode(practice(level, seed)); } catch { return null; }
+  try {
+    const [{ practice }, { encode }] = await Promise.all([import('./generator.js'), import('./codec.js')]);
+    return encode(practice(level, seed));
+  } catch { return null; }
 }
-/** The puzzle as text, or null if none could be made. */
+/** The puzzle as text, or null if none could be made (offline before the first full visit, say). A failure is not remembered. */
 export function make(level, seed) {
   const k = `${level}-${seed}`;
   if (!ready.has(k)) {
     start();
-    ready.set(k, worker ? new Promise((done) => { waiting.set(k, done); worker.postMessage({ level, seed }); }) : here(level, seed));
+    const made = worker ? new Promise((done) => { waiting.set(k, done); worker.postMessage({ level, seed }); }) : here(level, seed);
+    ready.set(k, made.then((code) => { if (!code) ready.delete(k); return code; }));
     if (ready.size > 12) ready.delete(ready.keys().next().value);
   }
   return ready.get(k);

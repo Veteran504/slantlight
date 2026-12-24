@@ -7,6 +7,7 @@ import { clean, clock, Record, shareText, streaks, summary } from '../docs/js/re
 import { puzzleOf } from '../docs/js/daily.js';
 import { LESSONS, lessonsFor } from '../docs/js/lessons.js';
 import { fromHash, newSeed, toHash } from '../docs/js/practice.js';
+import { practice } from '../docs/js/generator.js';
 
 const day = '2026-12-06', p = await puzzleOf(day), s0 = p.solutions[0];
 const solveIt = (g) => { for (const c of s0.turned) g.turn(c); for (const [c, x] of s0.placed) g.put(c, x.type, x.slant); };
@@ -98,11 +99,16 @@ test('hints: asking twice counts once, and the first ones point at squares in th
   const g = new Game(p); g.hint(); g.hint(); assert.equal(g.hints, 1); g.put(free(g, 0), 'mirror'); g.hint(); assert.equal(g.hints, 2);
   for (const d of ['2026-12-01', '2026-12-04', '2026-12-13']) { const n = new Game(await puzzleOf(d)), h = n.hint(); if (/belongs/.test(h.text)) assert.ok(n.light.steps.some((s) => s.cell === h.cell) || n.p.solutions[0].placed.every(([c]) => !n.light.steps.some((s) => s.cell === c)), d); }
 });
-test('practice is kept apart: one puzzle at a time, counted once, damaged parts dropped', () => {
-  const m = memory(), a = new Record(m), g = { placed: [], turned: [], moves: 1, hints: 0, ms: 5, done: false };
-  a.finish('2026-12-24', R()); a.practise({ level: 'hard', seed: 'abc', code: 'x' }, g); a.practise({ level: 'hard', seed: 'abc', code: 'x' }, { ...g, done: true }); a.practise({ level: 'hard', seed: 'abc', code: 'x' }, { ...g, done: true });
-  const b = new Record(m); assert.equal(b.data.practice.solved.hard, 1); assert.equal(b.data.practice.now.seed, 'abc'); assert.deepEqual(Object.keys(b.data.results), ['2026-12-24']);
-  const c = clean(JSON.stringify({ practice: { solved: { easy: -1, hard: 3, other: 9 }, now: { level: 'x', seed: '../', code: 1 } } })); assert.deepEqual(c.practice, { solved: { hard: 3 }, now: null });
+test('practice is kept apart: counted once, an open puzzle is never pushed out by a solved one, damaged parts dropped', () => {
+  const m = memory(), a = new Record(m), g = { placed: [], turned: [], moves: 1, hints: 0, ms: 5, done: false }, A = { level: 'easy', seed: 'aaa', code: 'x' }, B = { level: 'easy', seed: 'bbb', code: 'y' };
+  a.finish('2026-12-24', R()); a.practise(A, g); a.solvedPractice('easy'); a.practise(A, { ...g, done: true });
+  const b = new Record(m); b.practise(B, g); a.practise(A, { ...g, done: true }); a.practise(A, { ...g, done: true });
+  const c = new Record(m); assert.equal(c.data.practice.solved.easy, 1); assert.equal(c.data.practice.now.seed, 'bbb'); assert.deepEqual(Object.keys(c.data.results), ['2026-12-24']);
+  b.practise(B, { ...g, done: true }); b.practise(A, g); assert.equal(new Record(m).data.practice.now.seed, 'aaa');
+  const d = clean(JSON.stringify({ practice: { solved: { easy: -1, hard: 3, other: 9 }, now: { level: 'x', seed: '../', code: 1 } } })); assert.deepEqual(d.practice, { solved: { hard: 3 }, now: null });
+});
+test('a first hint always points into the light, also when a louvre is shut', () => {
+  for (const level of ['easy', 'medium', 'hard']) for (let i = 0; i < 25; i++) { const n = new Game(practice(level, `h${i}`)), h = n.hint(), lit = new Set(n.light.steps.map((x) => x.cell)); assert.ok(lit.has(h.cell), `${level} h${i}: ${h.text}`); }
 });
 test('practice addresses', () => {
   assert.deepEqual(fromHash('practice-hard-k3f9x'), { level: 'hard', seed: 'k3f9x' }); assert.equal(toHash({ level: 'easy', seed: '0a' }), 'practice-easy-0a');

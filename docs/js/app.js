@@ -27,7 +27,7 @@ let game, day = null, lesson = null, selected = null, kind = 'mirror', knownToda
 /** The day that was open when midnight passed: it stays playable, with a button to the new one. */
 let leftOpen = null;
 /** The first board of a visit is lit from outside in; later ones are simply there. */
-let first = true;
+let first = true, opening = true;
 
 const view = new BoardView($('board'), $('sky'), { lift: takeBack });
 /** Shows a line under the board. `more` is only read aloud. */
@@ -68,7 +68,7 @@ function keep() {
 
 // --- what the player does ---
 function press(cell) {
-  if (game.done) return;
+  if (!game || game.done) return;
   const piece = game.pieces.get(cell);
   if (piece) { selected = piece.bolted ? null : cell; acted(game.turn(cell)); return; }
   if (view.buttons[cell].classList.contains('shut')) { selected = null; draw({ still: true }); return; }
@@ -142,6 +142,7 @@ $('tray').addEventListener('click', (e) => { const t = e.target.closest('.slot')
 $('back').onclick = () => takeBack(selected);
 $('undo').onclick = undo; $('reset').onclick = reset; $('hint').onclick = hint;
 addEventListener('keydown', (e) => {
+  if (!game) return;
   if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) { if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !document.querySelector('dialog[open]')) { undo(); e.preventDefault(); } return; }
   const k = e.key.toLowerCase(), types = Object.keys(game.p.tray).filter((t) => game.p.tray[t]);
   if (e.repeat) return;
@@ -183,8 +184,10 @@ async function openPractice({ level, seed }, { lessons = true } = {}) {
     const slow = setTimeout(() => { if (mine === request) say('Growing a puzzle for you'); }, 250);
     code = await make(level, seed); clearTimeout(slow);
     if (mine !== request) return;
-    if (!code) { say('This puzzle could not be made. Choose another one from Practice'); return; }
+    if (!code) { say('This puzzle could not be made. Check your connection and choose Practice again'); return; }
     p = decode(code);
+    // The board before this one stayed playable while the puzzle was being made.
+    keep(); stopClock(); clearTimeout(winTimer); $('result').close();
   }
   lesson = null; selected = null; kind = 'mirror'; day = null;
   const todo = lessons ? lessonsFor(p, (id) => record.saw(id)) : [];
@@ -203,6 +206,9 @@ function board(p, flower, title, hash) {
   if (location.hash !== (hash && `#${hash}`)) history.replaceState(null, '', location.pathname + location.search + (hash && `#${hash}`));
   sky(); view.rest(); view.show(p, flower); draw(first && !game.done ? { arrive: true } : { still: true }); first = false;
   $('result-open').hidden = !game.done;
+  // The button that led here may be gone. Whoever uses the keyboard goes on at the board.
+  const at = document.activeElement; if (!opening && (at === document.body || !at?.getClientRects().length)) view.focusBoard();
+  opening = false;
   if (game.done) { view.celebrate(); say('Every flower is open'); }
   else { if (game.moves) startClock(); say(game.moves ? `${game.light.lit.size} of ${p.flowers.length} flowers open` : `Open ${p.flowers.length} flowers. Fewest moves: ${p.moves}`); }
 }
@@ -231,6 +237,7 @@ function win(ms) {
     winTimer = setTimeout(() => { view.celebrate(); $('lesson-text').textContent = lesson.list[lesson.i].done; $('lesson-next').textContent = lesson.i + 1 < lesson.list.length ? 'Next lesson' : 'Play'; $('lesson-next').hidden = false; $('lesson-skip').hidden = true; $('lesson-next').focus(); say('Solved'); }, ms + 120);
     return;
   }
+  if (game.practice) record.solvedPractice(game.practice.level);
   if (game.day) record.finish(day, { moves: game.moves, ms: Math.round(game.ms), hints: game.hints, fewest: game.p.moves, onTime: day === today() });
   keep(); say('Every flower is open'); $('result-open').hidden = false;
   winTimer = setTimeout(() => { view.celebrate(); winTimer = setTimeout(showResult, calm() ? 300 : 1300); }, ms + 120);
@@ -248,7 +255,7 @@ function showResult() {
   const run = streaks(record.data.results, today()).now;
   $('result-more').textContent = `${clock(r.ms)}, ${r.hints ? `${r.hints} ${r.hints === 1 ? 'hint' : 'hints'}` : 'no hints'}${daily && run > 1 ? `, ${run} days in a row` : ''}`;
   $('plain').hidden = true;
-  $('copied').textContent = record.kept ? '' : 'This browser is not letting the page save, so your streak will be lost when you leave';
+  $('copied').textContent = record.kept ? '' : `This browser is not letting the page save, so your ${daily ? 'streak' : 'progress'} will be lost when you leave`;
   countdown(); show('result');
 }
 $('result-open').onclick = showResult;
@@ -285,7 +292,7 @@ $('archive-open').onclick = () => { month = (day ?? today()).slice(0, 7); drawMo
 $('days').onclick = (e) => { const d = e.target.closest('button')?.dataset.day; if (d) { $('archive').close(); openDay(d); } };
 $('practice-open').onclick = () => {
   keep();
-  const { now, solved } = record.data.practice, open = now && !now.counted && !(game.practice?.seed === now.seed);
+  const { now, solved } = record.data.practice, open = now && !now.game?.done && !(game?.practice?.seed === now.seed);
   $('carry-on').hidden = !open; if (open) $('carry-on').textContent = `Carry on with the ${levelOf(now.level).name.toLowerCase()} one`;
   $('levels').innerHTML = LEVELS.map((l) => `<button type="button" data-level="${l.id}"><b>${l.name}</b>${solved[l.id] ? `<i class="soft">${solved[l.id]} solved</i>` : ''}<span class="soft">${l.about}</span></button>`).join('');
   for (const l of LEVELS.slice(0, 3)) prepare(l.id);
@@ -297,7 +304,7 @@ $('again').onclick = () => { $('result').close(); const { level } = game.practic
 $('today').onclick = () => openDay(today());
 $('help-open').onclick = () => show('help');
 $('lessons').innerHTML = LESSONS.map((l, i) => `<button type="button" data-i="${i}">${l.title}</button>`).join('');
-$('lessons').onclick = (e) => { const i = e.target.dataset.i; if (i !== undefined) { keep(); $('help').close(); const back = game.practice, d = day ?? today(); teach([LESSONS[i]], 0, () => (back ? openPractice(back) : openDay(d))); } };
+$('lessons').onclick = (e) => { const i = e.target.dataset.i; if (i !== undefined) { keep(); $('help').close(); const back = game?.practice, d = day ?? today(); teach([LESSONS[i]], 0, lesson?.then ?? (() => (back ? openPractice(back) : openDay(d)))); } };
 $('fresh').onclick = () => openDay(today());
 
 /** Opens what the address asks for: a day, a practice puzzle, or today. */

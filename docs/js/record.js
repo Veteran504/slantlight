@@ -17,7 +17,7 @@ export function clean(raw) {
   if (pr && typeof pr === 'object') {
     for (const l of ['easy', 'medium', 'hard', 'expert']) if (whole(pr.solved?.[l])) out.practice.solved[l] = pr.solved[l];
     const n = pr.now;
-    if (n && typeof n === 'object' && ['easy', 'medium', 'hard', 'expert'].includes(n.level) && /^[a-z0-9]{1,12}$/.test(n.seed) && typeof n.code === 'string' && n.code.length < 2000) out.practice.now = { level: n.level, seed: n.seed, code: n.code, game: n.game, counted: n.counted === true };
+    if (n && typeof n === 'object' && ['easy', 'medium', 'hard', 'expert'].includes(n.level) && /^[a-z0-9]{1,12}$/.test(n.seed) && typeof n.code === 'string' && n.code.length < 2000) out.practice.now = { level: n.level, seed: n.seed, code: n.code, game: n.game };
   }
   if (Array.isArray(d.seen)) out.seen = d.seen.filter((s) => typeof s === 'string').slice(0, 20);
   return out;
@@ -44,14 +44,15 @@ export class Record {
   keep(day, game) { this.#change((d) => { if (game.done || !(d.games[day]?.done && d.results[day])) d.games[day] = game; }); }
   /** Only the first result of a day counts. */
   finish(day, result) { this.#change((d) => { d.results[day] ??= result; }); }
-  /** The practice puzzle on the board. Only the latest one is kept. */
+  /** The practice puzzle on the board. Only the latest one is kept, and a solved one never pushes out one that is still open. */
   practise({ level, seed, code }, game) {
     this.#change(({ practice: p }) => {
-      const same = p.now?.level === level && p.now.seed === seed, counted = same && p.now.counted;
-      if (game.done && !counted) p.solved[level] = (p.solved[level] ?? 0) + 1;
-      p.now = { level, seed, code, game, counted: counted || game.done };
+      const other = p.now && (p.now.level !== level || p.now.seed !== seed);
+      if (!(game.done && other && !p.now.game?.done)) p.now = { level, seed, code, game };
     });
   }
+  /** Called once, by the move that solves a practice puzzle. */
+  solvedPractice(level) { this.#change(({ practice: p }) => { p.solved[level] = (p.solved[level] ?? 0) + 1; }); }
   see(what) { if (!this.data.seen.includes(what)) this.#change((d) => { if (!d.seen.includes(what)) d.seen.push(what); }); }
   saw(what) { return this.data.seen.includes(what); }
 }

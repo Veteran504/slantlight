@@ -74,13 +74,13 @@ export class Game {
     const stray = [...this.placed.keys()].find((c) => !want.has(c));
     // Start where the light already is, so that following a hint shows something.
     const lit = new Set(this.light.steps.map((x) => x.cell)), todo = s.placed.filter(([c]) => !this.placed.has(c));
-    const missing = todo.find(([c]) => lit.has(c)) ?? todo[0];
+    const missing = todo.find(([c]) => lit.has(c)) ?? todo[0], turn = this.p.bolted.filter((b) => s.turned.includes(b.cell) !== this.turned.has(b.cell));
     const kind = s.placed.find(([c, x]) => this.placed.has(c) && this.placed.get(c).type !== x.type);
     const aim = s.placed.find(([c, x]) => this.placed.has(c) && this.placed.get(c).slant !== x.slant);
-    const bolt = this.p.bolted.find((b) => s.turned.includes(b.cell) !== this.turned.has(b.cell));
+    const bolt = turn.find((b) => lit.has(b.cell)) ?? turn[0];
     let h = null;
     if (stray !== undefined && !(missing && this.left[missing[1].type] > 0)) h = { cell: stray, text: 'One of the shortest solutions leaves this square empty' };
-    else if (missing) h = { cell: missing[0], text: 'One of your pieces belongs on this square' };
+    else if (missing && !(bolt && lit.has(bolt.cell) && !lit.has(missing[0]))) h = { cell: missing[0], text: 'One of your pieces belongs on this square' };
     else if (kind) h = { cell: kind[0], text: 'The other kind of piece belongs on this square' };
     else if (aim) h = { cell: aim[0], text: 'This piece should lean the other way' };
     else if (bolt) h = { cell: bolt.cell, text: bolt.type === 'louvre' ? 'This louvre should be turned' : 'This bolted piece should lean the other way' };
