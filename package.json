@@ -1,0 +1,20 @@
+{
+  "name": "slantlight",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A daily light-and-mirrors puzzle in the browser.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "make": "node tools/make-puzzles.js",
+    "serve": "node tools/serve.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "playwright-core": "^1.66.1"
+  }
+}

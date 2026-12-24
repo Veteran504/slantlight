@@ -1,0 +1,156 @@
+/** Plays the real page in Microsoft Edge. Usage: node tools/playtest.js [address] [--shots folder]
+ *  Without an address it serves docs/ itself. Needs "npm install" and Edge. */
+import fs from 'node:fs';
+import { chromium } from 'playwright-core';
+import { serve } from './serve.js';
+import { puzzleOf } from '../docs/js/daily.js';
+import { LESSONS } from '../docs/js/lessons.js';
+import { addDays, today, weekday } from '../docs/js/dates.js';
+
+const args = process.argv.slice(2), at = args.indexOf('--shots'), shots = at >= 0 ? args.splice(at, 2)[1] : 'shots';
+fs.mkdirSync(shots, { recursive: true });
+const server = args[0] ? null : await serve(), url = args[0] ?? `http://localhost:${server.address().port}/`;
+const browser = await chromium.launch({ channel: 'msedge' });
+const problems = [], done = [];
+const check = (ok, text) => { if (!ok) problems.push(text); };
+/** The latest day with this weekday (0 Monday) that is open to play. */
+const latest = (w) => { let d = today(); while (weekday(d) !== w) d = addDays(d, -1); return d; };
+
+async function open(name, size, { touch = false, seen = ['mirror', 'bolted', 'half', 'moon'], day, options = {}, clock, results = {} } = {}) {
+  const context = await browser.newContext({ viewport: size, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1, ...options });
+  await context.addInitScript((d) => { if (!localStorage.getItem('slantlight')) localStorage.setItem('slantlight', d); }, JSON.stringify({ seen, results }));
+  const page = await context.newPage();
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) problems.push(`${name}: console ${m.text()}`); });
+  page.on('pageerror', (e) => problems.push(`${name}: ${e.message}`));
+  page.on('request', (r) => { if (new URL(r.url()).origin !== new URL(url).origin && !r.url().startsWith('data:')) problems.push(`${name}: outside request ${r.url()}`); });
+  if (clock) await page.clock.install({ time: clock });
+  await page.goto(url + (day ? `#${day}` : ''));
+  await page.waitForSelector('.cells button');
+  const cell = (c) => page.locator(`[data-cell="${c}"]`), press = (l) => (touch ? l.tap() : l.click());
+  const shot = (n) => page.screenshot({ path: `${shots}/${name}-${n}.png` });
+  return { name, context, page, cell, press, shot };
+}
+async function layout({ page, name }, label) {
+  const r = await page.evaluate(() => {
+    const small = [...document.querySelectorAll('button')].filter((b) => b.offsetParent && !b.closest('dialog:not([open])')).map((b) => [b, b.getBoundingClientRect()]).filter(([, q]) => q.width < 40 || q.height < 40).map(([b, q]) => `${b.id || b.dataset.cell || b.textContent} ${Math.round(q.width)}x${Math.round(q.height)}`);
+    return { over: document.documentElement.scrollWidth - innerWidth, tall: document.documentElement.scrollHeight - innerHeight, small };
+  });
+  check(r.over <= 0, `${name} ${label}: ${r.over}px too wide`); check(r.tall <= 0, `${name} ${label}: ${r.tall}px too tall`); check(!r.small.length, `${name} ${label}: small targets ${r.small.slice(0, 4)}`);
+}
+/** Plays the shortest solution by pressing squares. */
+async function play(t, p) {
+  const { page, cell, press } = t, s = p.solutions[0];
+  let first = true;
+  for (const c of s.turned) await press(cell(c));
+  for (const [c, x] of s.placed) {
+    if (Object.values(p.tray).filter(Boolean).length > 1) await press(page.locator(`#tray [data-type=${x.type}]`));
+    await press(cell(c));
+    if (x.slant) await press(cell(c));
+    if (first) { first = false; await page.waitForTimeout(500); await t.shot('middle'); }
+  }
+}
+async function won(t, p, label) {
+  await t.page.waitForSelector('#result[open]', { timeout: 8000 });
+  const text = await t.page.textContent('#result-text');
+  check(text.includes(`${p.moves} moves, the fewest`), `${t.name} ${label}: ${text}`);
+}
+
+const jobs = {
+  async lessons360() {
+    const t = await open('360', { width: 360, height: 640 }, { touch: true, seen: [] });
+    await t.shot('lesson1'); await layout(t, 'lesson');
+    await t.press(t.cell(13)); await t.page.waitForSelector('#lesson-next:not([hidden])'); await t.press(t.page.locator('#lesson-next'));
+    await t.press(t.cell(16)); await t.press(t.cell(19)); await t.page.waitForSelector('#lesson-next:not([hidden])'); await t.page.waitForTimeout(700); await t.shot('lesson2');
+    for (let i = 0; i < 3 && await t.page.locator('#lesson').isVisible(); i++) await t.press(t.page.locator(await t.page.locator('#lesson-skip').isVisible() ? '#lesson-skip' : '#lesson-next'));
+    const p = await puzzleOf(today()); check(await t.page.locator('#lesson').isHidden(), '360: lessons did not end');
+    await t.shot('start'); await layout(t, 'board'); await play(t, p); await won(t, p, 'today'); await t.page.waitForTimeout(500); await t.shot('result'); await layout(t, 'result');
+  },
+  async touch390() {
+    for (const w of [0, 2, 5]) {
+      const d = latest(w), p = await puzzleOf(d), t = await open(`390-day${w}`, { width: 390, height: 844 }, { touch: true, day: d });
+      await t.shot('start'); await layout(t, 'board'); await play(t, p); await won(t, p, d);
+      await t.press(t.page.locator('#result [data-close]')); await t.shot('won');
+      await t.page.reload(); await t.page.waitForSelector('.won'); check(await t.page.locator('#result-open').isVisible(), `${t.name}: result gone after reload`);
+      await t.context.close();
+    }
+  },
+  async touch768() {
+    const d = latest(6), p = await puzzleOf(d), t = await open('768', { width: 768, height: 1024 }, { touch: true, day: d });
+    await t.shot('start'); await layout(t, 'board'); await play(t, p); await won(t, p, d); await t.press(t.page.locator('#result [data-close]'));
+    for (const b of ['archive', 'stats', 'help']) { await t.press(t.page.locator(`#${b}-open`)); await t.page.waitForTimeout(250); await t.shot(b); await layout(t, b); await t.press(t.page.locator(`#${b} [data-close]`)); }
+  },
+  async keyboard1440() {
+    const d = latest(4), p = await puzzleOf(d), t = await open('1440', { width: 1440, height: 900 }, { day: d }), { page } = t, k = (x) => page.keyboard.press(x);
+    await t.shot('start'); await layout(t, 'board');
+    for (let i = 0; i < 12 && !(await page.evaluate(() => document.activeElement?.dataset.cell !== undefined)); i++) await k('Tab');
+    let pos = Number(await page.evaluate(() => document.activeElement.dataset.cell));
+    const go = async (c) => { while (pos % p.w !== c % p.w) { const r = c % p.w > pos % p.w; await k(r ? 'ArrowRight' : 'ArrowLeft'); pos += r ? 1 : -1; } while (pos !== c) { const r = c > pos; await k(r ? 'ArrowDown' : 'ArrowUp'); pos += r ? p.w : -p.w; } };
+    const free = Array.from({ length: p.w * p.h }, (_, c) => c).find((c) => !p.walls.includes(c) && !p.flowers.some((f) => f.cell === c) && !p.bolted.some((b) => b.cell === c));
+    await go(free); await k('Space'); await k('Delete'); check(await t.cell(free).getAttribute('class') === 'free', '1440: Delete did not take back'); await k('Space'); await k('u'); check(await t.cell(free).getAttribute('class') === 'free', '1440: undo');
+    await k('h'); check(await page.locator('.hint').count() === 1, '1440: no hint mark'); await t.shot('hint');
+    const s = p.solutions[0], types = Object.keys(p.tray).filter((x) => p.tray[x]);
+    for (const c of s.turned) { await go(c); await k('Enter'); }
+    for (const [c, x] of s.placed) { await go(c); await k(String(types.indexOf(x.type) + 1)); await k('Space'); if (x.slant) await k('Space'); await t.shot('middle'); }
+    await page.waitForSelector('#result[open]'); await page.waitForTimeout(300); await t.shot('result');
+    check(/fewest possible is/.test(await page.textContent('#result-text')), '1440: extra moves were not counted'); await k('Escape'); check(!(await page.locator('#result').isVisible()), '1440: Escape does not close');
+  },
+  async drag() {
+    const d = latest(1), p = await puzzleOf(d), t = await open('drag', { width: 1024, height: 700 }, { day: d }), { page } = t, mid = async (l) => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const free = Array.from({ length: p.w * p.h }, (_, c) => c).filter((c) => !p.walls.includes(c) && !p.flowers.some((f) => f.cell === c) && !p.bolted.some((b) => b.cell === c));
+    const pull = async (a, b) => { await page.mouse.move(...a); await page.mouse.down(); await page.mouse.move(...b, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(60); };
+    await pull(await mid(page.locator('.slot')), await mid(t.cell(free[0]))); check(await t.cell(free[0]).getAttribute('class') === 'mine', 'drag: from tray'); await t.shot('one');
+    await pull(await mid(t.cell(free[0])), await mid(t.cell(free[3]))); check(await t.cell(free[3]).getAttribute('class') === 'mine' && await t.cell(free[0]).getAttribute('class') === 'free', 'drag: between squares');
+    await pull(await mid(t.cell(free[3])), [1000, 690]); check(await t.cell(free[3]).getAttribute('class') === 'free', 'drag: off the board'); check(await page.textContent('#moves') === '1 move', `drag: ${await page.textContent('#moves')}`);
+  },
+  async offline() {
+    const t = await open('offline', { width: 390, height: 700 }, { touch: true }), p = await puzzleOf(today());
+    await t.page.evaluate(async () => { await navigator.serviceWorker.ready; while (!navigator.serviceWorker.controller) await new Promise((r) => setTimeout(r, 50)); });
+    await t.context.setOffline(true); await t.page.reload(); await t.page.waitForSelector('.cells button'); await play(t, p); await won(t, p, 'offline');
+    check(await t.page.evaluate(() => document.fonts.check('16px Bricolage')), 'offline: font missing');
+  },
+  async midnight() {
+    const eve = new Date(2026, 11, 24, 23, 59, 30), t = await open('midnight', { width: 390, height: 844 }, { touch: true, clock: eve, results: { '2026-12-23': { moves: 4, ms: 9000, hints: 0, fewest: 4, onTime: true } } });
+    const p = await puzzleOf('2026-12-24'); await play(t, p); check(await t.page.locator('#fresh').isHidden(), 'midnight: too early');
+    await t.page.clock.runFor(3000); await t.page.waitForSelector('#result[open]'); check(await t.page.textContent('#r-streak') === '2', 'midnight: streak'); await t.press(t.page.locator('#result [data-close]'));
+    await t.page.clock.runFor(40000); check(await t.page.locator('#fresh').isVisible(), 'midnight: no button for the new puzzle'); await t.press(t.page.locator('#fresh'));
+    await t.page.clock.runFor(500); check((await t.page.textContent('#date')).includes('25 Dec'), `midnight: ${await t.page.textContent('#date')}`);
+  },
+  /** Solves every lesson as a new player on a Sunday, then looks at the real puzzle. */
+  async newcomer() {
+    const d = latest(6), t = await open('newcomer', { width: 390, height: 844 }, { touch: true, seen: [], day: d }), { page } = t;
+    for (const l of LESSONS) {
+      await page.waitForFunction((x) => document.getElementById('lesson-title').textContent === x, l.title);
+      await play(t, l.p); await page.waitForSelector('#lesson-next:not([hidden])'); await t.press(page.locator('#lesson-next'));
+    }
+    await page.waitForSelector('#lesson', { state: 'hidden' });
+    const clear = async (when) => check(await page.textContent('#moves') === '0 moves' && await page.locator('.cells .mine').count() === 0, `newcomer: board not empty ${when}: ${await page.textContent('#moves')}`);
+    await clear('after the lessons'); await page.reload(); await page.waitForSelector('.cells button'); await clear('after reload');
+    // a lesson in the middle of a game leaves the game alone
+    const p = await puzzleOf(d), c = p.solutions[0].placed[0][0];
+    await t.press(t.cell(c)); await t.press(page.locator('#help-open')); await t.press(page.locator('#lessons button').first()); await play(t, LESSONS[0].p); await page.waitForSelector('#lesson-next:not([hidden])'); await t.press(page.locator('#lesson-next'));
+    await page.waitForSelector('#lesson', { state: 'hidden' }); check(await t.cell(c).getAttribute('class') === 'mine' && await page.textContent('#moves') === '1 move', 'newcomer: a lesson changed the game');
+    // hints before the first move are remembered
+    await page.evaluate(() => localStorage.clear()); await page.evaluate(() => localStorage.setItem('slantlight', '{"seen":["mirror","bolted","half","moon"]}')); await page.reload(); await page.waitForSelector('.cells button');
+    await t.press(page.locator('#hint')); await page.reload(); await page.waitForSelector('.cells button'); check(await page.evaluate((x) => JSON.parse(localStorage.getItem('slantlight')).games[x]?.hints, d) === 1, 'newcomer: hint not saved');
+  },
+  /** A finger that slides a little inside a square still taps; a click on a dialog's own edge doesn't close it. */
+  async slide() {
+    const d = latest(1), p = await puzzleOf(d), t = await open('slide', { width: 360, height: 700 }, { touch: true, day: d }), { page } = t;
+    const c = Array.from({ length: p.w * p.h }, (_, i) => i).find((i) => !p.walls.includes(i) && !p.flowers.some((f) => f.cell === i) && !p.bolted.some((b) => b.cell === i));
+    await t.press(t.cell(c)); const before = await t.cell(c).getAttribute('aria-label'), b = await t.cell(c).boundingBox(), cdp = await t.context.newCDPSession(page), at = (x) => [{ x: b.x + x, y: b.y + b.height / 2 }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(12) });
+    for (const x of [16, 20, 25]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(x) });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.waitForTimeout(80);
+    const after = await t.cell(c).getAttribute('aria-label'); check(await t.cell(c).getAttribute('class') === 'mine' && after !== before, `slide: ${after}`);
+    await t.press(page.locator('#stats-open')); const q = await page.locator('#stats').boundingBox(); await page.touchscreen.tap(q.x + 6, q.y + q.height / 2); check(await page.locator('#stats').isVisible(), 'slide: dialog closed from inside'); await page.touchscreen.tap(q.x + 20, q.y - 30); check(!(await page.locator('#stats').isVisible()), 'slide: dialog did not close from outside');
+  },
+  async calm() {
+    const d = latest(5), p = await puzzleOf(d), t = await open('calm', { width: 844, height: 390 }, { touch: true, day: d, options: { reducedMotion: 'reduce' } }); await t.shot('start'); await layout(t, 'landscape'); await play(t, p); await won(t, p, d);
+  },
+};
+try {
+  await Promise.all(Object.entries(jobs).map(async ([n, f]) => { try { await f(); done.push(n); } catch (e) { problems.push(`${n} stopped: ${e.message.split('\n')[0]}`); } }));
+} finally { await browser.close(); server?.close(); }
+console.log(`played: ${done.join(', ')}`);
+console.log(problems.length ? `PROBLEMS\n${[...new Set(problems)].join('\n')}` : 'no problems');
+process.exitCode = problems.length ? 1 : 0;

@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { Game } from '../docs/js/game.js';
+import { addDays, dayOf, isDay, msToMidnight, numberOf, today, weekday } from '../docs/js/dates.js';
+import { clean, clock, Record, shareText, streaks, summary } from '../docs/js/record.js';
+import { puzzleOf } from '../docs/js/daily.js';
+import { LESSONS, lessonsFor } from '../docs/js/lessons.js';
+
+const day = '2026-12-06', p = await puzzleOf(day), s0 = p.solutions[0];
+const solveIt = (g) => { for (const c of s0.turned) g.turn(c); for (const [c, x] of s0.placed) g.put(c, x.type, x.slant); };
+const free = (g, n) => [...Array(p.w * p.h).keys()].filter((c) => !p.walls.includes(c) && !p.flowers.some((f) => f.cell === c) && !p.bolted.some((b) => b.cell === c) && !s0.placed.some(([x]) => x === c))[n];
+
+test('playing the shortest solution uses the fewest moves', () => { const g = new Game(p); solveIt(g); assert.ok(g.done); assert.equal(g.moves, p.moves); assert.equal(g.put(free(g, 0), 'mirror'), false); });
+test('counting moves: aiming is free, everything else costs', () => {
+  const g = new Game(p), a = free(g, 0), b = free(g, 1);
+  g.put(a, 'mirror'); g.turn(a); g.turn(a); assert.equal(g.moves, 1);
+  g.put(b, 'mirror'); g.turn(a); assert.equal(g.moves, 3);
+  g.carry(a, free(g, 2)); assert.equal(g.moves, 3, 'it was just touched'); g.carry(b, free(g, 3)); assert.equal(g.moves, 4);
+  g.lift(free(g, 3)); assert.equal(g.moves, 4); assert.equal(g.left.mirror, p.tray.mirror - 1);
+});
+test('the tray and the board set limits', () => {
+  const g = new Game(p); let n = 0; for (let i = 0; i < 20; i++) if (g.put(free(g, i), 'mirror')) n++;
+  assert.equal(n, p.tray.mirror); assert.equal(g.put(p.walls[0], 'half'), false); assert.equal(g.put(p.flowers[0].cell, 'half'), false); assert.equal(g.lift(p.bolted[0].cell), false); assert.equal(g.turn(p.walls[0]), false);
+});
+test('undo and clear bring back the board, not the moves', () => {
+  const g = new Game(p), a = free(g, 0); g.put(a, 'mirror'); g.turn(p.bolted[0].cell); g.undo();
+  assert.equal(g.turned.size, 0); assert.ok(g.placed.has(a)); assert.equal(g.moves, 2); g.reset(); assert.equal(g.placed.size, 0); g.undo(); assert.ok(g.placed.has(a)); g.undo(); assert.equal(g.undo(), false);
+});
+test('hints lead to a solution, one square at a time, and never say which way', () => {
+  const g = new Game(p); g.put(free(g, 0), 'mirror'); g.put(free(g, 1), 'mirror');
+  for (let i = 0; i < 40 && !g.done; i++) {
+    const h = g.hint(), x = new Map(s0.placed); assert.ok(h.text);
+    const s = p.solutions.find((q) => q.placed.some(([c]) => c === h.cell)), want = s && new Map(s.placed).get(h.cell);
+    if (/square empty|other kind/.test(h.text)) g.lift(h.cell); else if (/belongs/.test(h.text)) g.put(h.cell, g.left[want.type] ? want.type : 'mirror', 1 - want.slant); else g.turn(h.cell);
+    void x;
+  }
+  assert.ok(g.done); assert.ok(g.hints > 3);
+});
+test('a saved game comes back; a damaged one is ignored', () => {
+  const g = new Game(p); g.put(free(g, 0), 'mirror', 1); g.turn(p.bolted[0].cell); g.ms = 1234.5; const s = JSON.parse(JSON.stringify(g.save())), back = new Game(p, s);
+  assert.deepEqual([...back.pieces], [...g.pieces]); assert.equal(back.moves, 2); assert.equal(back.ms, 1235);
+  for (const bad of [{}, { ...s, placed: [[p.walls[0], 'mirror', 0]] }, { ...s, placed: [[free(g, 0), 'laser', 0]] }, { ...s, placed: Array(9).fill([free(g, 0), 'mirror', 0]) }, { ...s, moves: -1 }, { ...s, turned: [0.5] }, { ...s, placed: 'x' }, { ...s, placed: [[9999, 'mirror', 0]] }]) { const e = new Game(p, bad); assert.equal(e.placed.size + e.turned.size + e.moves, 0, JSON.stringify(bad)); }
+  assert.equal(new Game(p, { ...s, done: true }).done, false, 'done is worked out, not believed');
+});
+
+test('days: numbers, weekdays, leap days and year ends', () => {
+  assert.equal(numberOf('2026-12-01'), 1); assert.equal(numberOf('2026-12-24'), 24); assert.equal(dayOf(32), '2027-01-01'); assert.equal(addDays('2028-02-28', 1), '2028-02-29'); assert.equal(weekday('2026-12-24'), 3); assert.equal(weekday('2026-12-27'), 6);
+  for (const x of ['2026-2-1', '2026-02-30', '', null, '2026-13-01']) assert.equal(isDay(x), false); assert.ok(isDay('2028-02-29'));
+});
+test('the day changes at local midnight', () => {
+  assert.equal(today(new Date(2026, 11, 31, 23, 59, 59)), '2026-12-31'); assert.equal(today(new Date(2027, 0, 1, 0, 0, 0)), '2027-01-01'); assert.equal(msToMidnight(new Date(2026, 11, 31, 23, 59, 59)), 1000);
+});
+test('the same date gives the same puzzle in every time zone, also on days when clocks change', () => {
+  const code = `import {today,numberOf,weekday} from './docs/js/dates.js'; import {candidates} from './docs/js/generator.js'; import {encode} from './docs/js/codec.js';
+    const o=[]; for (const [y,m,d] of [[2026,11,24],[2027,2,14],[2027,2,28],[2027,9,31],[2027,10,7]]) for (const h of [0,3,12,23]) { const t=today(new Date(y,m,d,h,30)); o.push(t,numberOf(t),weekday(t)); } console.log(JSON.stringify([o, encode(candidates('2026-12-24')[0].p)]))`;
+  const out = ['UTC', 'Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Asia/Kathmandu', 'America/New_York', 'Europe/London'].map((TZ) => execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, TZ }, encoding: 'utf8' }));
+  assert.equal(new Set(out).size, 1);
+});
+
+const R = (onTime = true, o) => ({ moves: 5, ms: 60000, hints: 0, fewest: 5, onTime, ...o });
+test('streaks: missed days, late solves and a day still open', () => {
+  const r = { '2026-12-20': R(), '2026-12-21': R(), '2026-12-22': R(false), '2026-12-23': R(), '2026-12-24': R() };
+  assert.deepEqual(streaks(r, '2026-12-24'), { now: 2, best: 2 }); assert.deepEqual(streaks(r, '2026-12-25'), { now: 2, best: 2 }); assert.deepEqual(streaks(r, '2026-12-26'), { now: 0, best: 2 }); assert.deepEqual(streaks({}, '2026-12-26'), { now: 0, best: 0 });
+  assert.deepEqual(streaks({ '2026-12-31': R(), '2027-01-01': R(), '2027-01-02': R() }, '2027-01-02'), { now: 3, best: 3 });
+});
+test('stats', () => assert.deepEqual(summary({ '2026-12-23': R(true, { ms: 1000 }), '2026-12-24': R(true, { moves: 9, hints: 2, ms: 3000 }) }, '2026-12-24'), { solved: 2, fewest: 1, unaided: 1, median: 1000, now: 2, best: 2 }));
+const memory = (v) => ({ v, getItem() { return this.v ?? null; }, setItem(k, x) { this.v = x; } });
+test('damaged saved data: the sound part is kept', () => {
+  for (const raw of ['', 'null', '[]', '"x"', '{', '{"results":5,"games":null}', '\0']) assert.deepEqual(clean(raw), { results: {}, games: {}, seen: [] }, raw);
+  const c = clean(JSON.stringify({ results: { '2026-12-24': R(), '2026-12-23': { moves: 'x' }, nonsense: R() }, games: { '2026-12-22': 7, '2026-12-21': {} }, seen: [1, 'moon'] }));
+  assert.deepEqual(Object.keys(c.results), ['2026-12-24']); assert.deepEqual(Object.keys(c.games), ['2026-12-21']); assert.deepEqual(c.seen, ['moon']);
+});
+test('storage: blocked, shared between tabs, first result counts', () => {
+  const blocked = new Record({ getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } }); blocked.finish(day, R()); assert.equal(blocked.kept, false); assert.ok(blocked.data.results[day]);
+  const m = memory(), a = new Record(m), b = new Record(m); a.finish('2026-12-05', R()); b.finish('2026-12-06', R()); b.finish('2026-12-06', R(true, { moves: 99 })); a.see('moon');
+  assert.deepEqual(Object.keys(new Record(m).data.results).sort(), ['2026-12-05', '2026-12-06']); assert.equal(new Record(m).data.results['2026-12-06'].moves, 5); assert.ok(new Record(m).saw('moon'));
+});
+test('the shared result tells how it went and nothing about the solution', () => {
+  assert.equal(shareText(day, p, R(true, { fewest: p.moves, moves: p.moves, ms: 125000 }), 3, 'https://x.test/'), `Slantlight 6, Sunday\n${'🌻'.repeat(p.flowers.filter((f) => !f.light).length)}${'💠'.repeat(p.flowers.filter((f) => f.light).length)}\n⭐ ${p.moves} moves, the fewest possible\n⏱️ 2:05 · 🔥 3 days\nhttps://x.test/`);
+  assert.match(shareText(day, p, R(false, { moves: 11, hints: 1 }), 3, ''), /11 moves \(fewest 5\)\n⏱️ 1:00 · 💡 1 hint$/); assert.equal(clock(3725000), '1:02:05');
+});
+test('new pieces come with a lesson, once', async () => {
+  const wed = await puzzleOf('2026-12-02'), seen = new Set(['mirror', 'bolted']), ids = (q) => lessonsFor(q, (id) => seen.has(id)).map((l) => l.id);
+  assert.deepEqual(ids(wed), ['half']); assert.deepEqual(ids(p), ['half', 'moon']); seen.add('half'); assert.deepEqual(ids(wed), []); assert.equal(LESSONS.length, 4);
+});
+test('two tabs: a stale one never undoes what the other saved', () => {
+  const m = memory(), a = new Record(m); a.keep('2026-12-20', { moves: 1, done: false }); const b = new Record(m);
+  b.finish('2026-12-20', R()); b.keep('2026-12-20', { moves: 5, done: true }); a.keep('2026-12-20', { moves: 1, done: false }); a.keep('2026-12-21', { moves: 2, done: false });
+  const c = new Record(m); assert.equal(c.game('2026-12-20').done, true); assert.equal(c.game('2026-12-21').moves, 2);
+});
+test('progress is kept for any number of days', () => {
+  const m = memory(), a = new Record(m); for (let i = 1; i <= 90; i++) a.keep(dayOf(i + 30), { moves: i, done: false }); a.keep('2026-12-02', { moves: 1, done: false });
+  assert.equal(new Record(m).game('2026-12-02').moves, 1); assert.equal(Object.keys(new Record(m).data.games).length, 91);
+});
+test('hints: asking twice counts once, and the first ones point at squares in the light', async () => {
+  const g = new Game(p); g.hint(); g.hint(); assert.equal(g.hints, 1); g.put(free(g, 0), 'mirror'); g.hint(); assert.equal(g.hints, 2);
+  for (const d of ['2026-12-01', '2026-12-04', '2026-12-13']) { const n = new Game(await puzzleOf(d)), h = n.hint(); if (/belongs/.test(h.text)) assert.ok(n.light.steps.some((s) => s.cell === h.cell) || n.p.solutions[0].placed.every(([c]) => !n.light.steps.some((s) => s.cell === c)), d); }
+});
