@@ -38,7 +38,7 @@ npm install && node tools/playtest.js   # plays the real page in Microsoft Edge
 node tools/stamp.js           # after any change in docs/: renews the offline copy
 ```
 
-The play test has only been run in Edge on Windows, at phone, tablet and desktop sizes.
+The play test has only been run in Edge on Windows, at phone, tablet and desktop sizes. The game needs a browser from 2022 or later (Safari 15.4, Firefox 114, Chrome or Edge 94).
 
 | File in `docs/js` | Holds |
 |---|---|
