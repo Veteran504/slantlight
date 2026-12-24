@@ -144,6 +144,13 @@ const jobs = {
     const after = await t.cell(c).getAttribute('aria-label'); check(await t.cell(c).getAttribute('class') === 'mine' && after !== before, `slide: ${after}`);
     await t.press(page.locator('#stats-open')); const q = await page.locator('#stats').boundingBox(); await page.touchscreen.tap(q.x + 6, q.y + q.height / 2); check(await page.locator('#stats').isVisible(), 'slide: dialog closed from inside'); await page.touchscreen.tap(q.x + 20, q.y - 30); check(!(await page.locator('#stats').isVisible()), 'slide: dialog did not close from outside');
   },
+  /** axe-core looks for accessibility faults on every screen. */
+  async access() {
+    const t = await open('access', { width: 390, height: 844 }, { day: latest(6), seen: [], options: { bypassCSP: true } }), { page } = t, axe = fs.readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
+    const look = async (n) => { await page.waitForTimeout(350); await page.evaluate(axe); for (const v of await page.evaluate(async () => (await window.axe.run()).violations.map((x) => `${x.id} at ${x.nodes[0].target}`))) problems.push(`access ${n}: ${v}`); };
+    await look('lesson'); await page.click('#lesson-skip'); await look('board'); await play(t, await puzzleOf(latest(6))); await page.waitForSelector('#result[open]'); await look('result'); await page.click('#result [data-close]');
+    for (const d of ['archive', 'stats', 'help']) { await page.click(`#${d}-open`); await look(d); await page.click(`#${d} [data-close]`); }
+  },
   async calm() {
     const d = latest(5), p = await puzzleOf(d), t = await open('calm', { width: 844, height: 390 }, { touch: true, day: d, options: { reducedMotion: 'reduce' } }); await t.shot('start'); await layout(t, 'landscape'); await play(t, p); await won(t, p, d);
   },

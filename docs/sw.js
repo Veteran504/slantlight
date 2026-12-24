@@ -1,5 +1,5 @@
 // Written by tools/stamp.js. Keeps the whole game on the device, so it opens without a connection.
-const VERSION = 'slantlight-5f201bdb1704';
+const VERSION = 'slantlight-b417b8446cc8';
 const FILES = ["./","css/style.css","font/LICENSE.txt","font/bricolage.woff2","icon-192.png","icon-512.png","icon.svg","index.html","js/app.js","js/codec.js","js/daily.js","js/dates.js","js/game.js","js/generator.js","js/lessons.js","js/puzzles.js","js/record.js","js/rules.js","js/solver.js","js/view.js","manifest.webmanifest"];
 addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())));
 addEventListener('activate', (e) => e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('slantlight-') && k !== VERSION).map((k) => caches.delete(k)))).then(() => clients.claim())));

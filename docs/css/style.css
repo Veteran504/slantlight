@@ -13,7 +13,7 @@ a { color: var(--sun); }
 header { display: flex; align-items: center; justify-content: space-between; max-width: 1100px; margin: 0 auto; padding: 4px 6px 0; }
 h1 { font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
 nav { display: flex; margin-right: -8px; }
-nav button { padding: 0 9px; font-size: 15px; color: var(--soft); }
+nav button { white-space: nowrap; padding: 0 9px; font-size: 15px; color: var(--soft); }
 nav button:hover { color: var(--text); }
 
 main { --size: max(min(100vw - 16px, 300px), var(--fit)); --fit: min(100vw - 16px, 100dvh - 318px, 620px); display: grid; justify-content: center; grid-template-columns: var(--size); row-gap: 8px; }
@@ -65,7 +65,7 @@ path.new { stroke-dasharray: 1 1; stroke-linecap: butt; animation: run 24ms line
 #tray { display: flex; gap: 8px; flex: 1; }
 .slot, #back, .tools button { flex: 1; border: 2px solid var(--line); padding: 0 10px; }
 .slot { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 52px; touch-action: none; padding: 0 6px; line-height: 1.15; text-align: left; }
-.slot svg { width: 36px; flex: none; } .slot[aria-pressed=true] { border-color: var(--sun); background: #274a43; }
+.slot svg { width: 36px; flex: none; } .slot i { font-style: normal; } .slot[aria-pressed=true] { border-color: var(--sun); background: #274a43; }
 #back { flex: 0 0 auto; }
 .tools button { background: var(--deep); border-color: var(--deep); }
 .tools button:not(:disabled):hover, #back:not(:disabled):hover, .slot:not(:disabled):hover { border-color: var(--soft); }
@@ -107,9 +107,13 @@ kbd { font: inherit; font-weight: 700; background: #dde4cd; border-radius: 4px; 
   #lesson { grid-column: 2; } .side { grid-column: 2; gap: 12px; } #say { text-align: left; padding: 0; justify-content: start; }
   .hold { flex-wrap: wrap; } #back { flex: 1 0 100%; }
 }
-@media (max-height: 480px) and (min-width: 600px) and (max-width: 899px) {
-  main { --fit: min(100dvh - 60px, 55vw); grid-template-columns: var(--size) minmax(220px, 300px); column-gap: 16px; grid-template-rows: auto auto 1fr; } #board { grid-row: 1 / 4; } .top, .side, #lesson { grid-column: 2; }
+@media (max-height: 480px) and (min-width: 500px) and (max-width: 899px) {
+  .hold { flex-wrap: wrap; } #back { flex: 1 0 100%; }
+  main { --size: min(100dvh - 60px, 55vw); grid-template-columns: var(--size) minmax(220px, 300px); column-gap: 16px; grid-template-rows: auto auto 1fr; } #board { grid-row: 1 / 4; } .top, .side, #lesson { grid-column: 2; }
   .teaching main { --size: min(100dvh - 60px, 45vw); grid-template-columns: var(--size) minmax(220px, 320px); }
 }
+@media (min-width: 1600px) and (min-height: 950px) { main { --fit: min(100dvh - 150px, 1000px); } header { max-width: 1360px; } }
+@media (max-width: 359px) { h1 { font-size: 20px; } nav button { padding: 0 6px; font-size: 14px; } .top { font-size: 14px; } .score { gap: 9px; } .slot i { display: none; } main { --size: min(100vw - 16px, 100dvh - 280px); } #back, .tools button { padding: 0 6px; } }
+@media (max-height: 600px) and (max-width: 499px) { #say { min-height: 1.45em; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition: none !important; } }
 @media (forced-colors: active) { .cells .free { border: 1px solid; } .slot[aria-pressed=true] { outline: 3px solid; } }

@@ -26,8 +26,8 @@ function draw(options) {
   $('open').textContent = `${open} of ${all} open`;
   $('moves').textContent = `${game.moves} ${game.moves === 1 ? 'move' : 'moves'}`;
   if (!(left[kind] > 0)) kind = left.mirror > 0 ? 'mirror' : left.half > 0 ? 'half' : kind;
-  $('tray').innerHTML = Object.keys(game.p.tray).filter((t) => game.p.tray[t]).map((t) => `<button type="button" class="slot" data-type="${t}" aria-pressed="${kind === t && left[t] > 0}" aria-label="${NAMES[t][0]}, ${left[t]} left" ${left[t] && !game.done ? '' : 'disabled'}>
-    <svg viewBox="-32 -32 64 64" aria-hidden="true" fill="none">${pieceArt(t, 0, false)}</svg><span><b>${left[t]}</b> ${NAMES[t][left[t] === 1 ? 0 : 1].toLowerCase()}</span></button>`).join('');
+  $('tray').innerHTML = Object.keys(game.p.tray).filter((t) => game.p.tray[t]).map((t) => `<button type="button" class="slot" data-type="${t}" aria-pressed="${kind === t && left[t] > 0}" aria-label="${left[t]} ${NAMES[t][left[t] === 1 ? 0 : 1].toLowerCase()} left" ${left[t] && !game.done ? '' : 'disabled'}>
+    <svg viewBox="-32 -32 64 64" aria-hidden="true" fill="none">${pieceArt(t, 0, false)}</svg><span><b>${left[t]}</b> <i>${NAMES[t][left[t] === 1 ? 0 : 1].toLowerCase()}</i></span></button>`).join('');
   $('back').disabled = game.done || !game.placed.has(selected);
   $('undo').disabled = game.done || !game.past.length;
   $('reset').disabled = game.done || (!game.placed.size && !game.turned.size);
