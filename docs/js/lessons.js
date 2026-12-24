@@ -8,7 +8,7 @@ export const LESSONS = [
     p: { ...base, walls: [7, 10, 23], windows: [{ cell: 1, dir: 1, light: 0 }], flowers: [{ cell: 18, light: 0 }, { cell: 4, light: 0 }], bolted: [{ cell: 16, type: 'mirror', slant: 0 }], tray: { mirror: 1, half: 0 }, moves: 2, solutions: [{ placed: [M(19, 0)], turned: [16] }] } },
   { id: 'half', title: 'A half-mirror splits the light', say: 'It turns the light and also lets it through. Pick a piece in the tray, then tap a square', done: 'One beam, two flowers. Half-mirrors come from Wednesday on',
     p: { ...base, walls: [0, 8, 21], windows: [{ cell: 15, dir: 0, light: 0 }], flowers: [{ cell: 2, light: 0 }, { cell: 4, light: 0 }], tray: { mirror: 1, half: 1 }, moves: 2, solutions: [{ placed: [H(17, 0), M(19, 0)], turned: [] }] } },
-  { id: 'moon', title: 'Moonlight opens its own flowers', say: 'The dotted beam is moonlight. It opens the pointed flowers in square beds. Mirrors turn both lights', done: 'Sun and moon share the weekend puzzles',
+  { id: 'moon', title: 'Moonlight opens its own flowers', say: 'The dotted beam is moonlight. It opens the pointed flowers in diamond beds. Mirrors turn both lights', done: 'Sun and moon share the weekend puzzles',
     p: { ...base, walls: [3, 20, 14], windows: [{ cell: 5, dir: 0, light: 0 }, { cell: 19, dir: 2, light: 1 }], flowers: [{ cell: 1, light: 1 }, { cell: 22, light: 0 }], tray: { mirror: 2, half: 0 }, moves: 2, solutions: [{ placed: [M(7, 1), M(16, 1)], turned: [] }] } },
 ];
 /** The lessons a player should see before this puzzle. */

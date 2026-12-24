@@ -1,4 +1,6 @@
-/** The flowers. Every day has its own variety, worked out from its date: rounded petals for the sun, pointed ones for the moon. */
+/** The flowers. A different one every day, worked out from the date: rounded petals for the sun, pointed ones for the moon. */
+import { numberOf, weekday } from './dates.js';
+
 const petal = (n, d, turn = 0) => Array.from({ length: n }, (_, k) => `<path transform="rotate(${(360 / n) * k + turn})" d="${d}"/>`).join('');
 const round = (w, top, foot = 0) => `M0 ${-foot}C${-w} ${-foot - 4} ${-w} ${-top} 0 ${-top}S${w} ${-foot - 4} 0 ${-foot}`;
 const point = (w, top, belly = 0.45) => `M0 0C${-w} ${-top * belly * 0.6} ${-w * 0.8} ${-top * belly * 1.3} 0 ${-top}C${w * 0.8} ${-top * belly * 1.3} ${w} ${-top * belly * 0.6} 0 0`;
@@ -22,17 +24,18 @@ const MOON = [
 const SUN_COLOURS = [['#ff8a2a', '#ffb257'], ['#f4583c', '#ff8d70'], ['#ff8f7a', '#ffc2b3'], ['#f27ba2', '#ffb3ca'], ['#ffe6d3', '#f7a98a']];
 const MOON_COLOURS = [['#f5fbff', '#cfeaf7'], ['#d6effb', '#f5fbff'], ['#e3f6ea', '#bfe6d2']];
 
-/** Which flower grows on a day. Without a day (in lessons): marigold and starflower. */
+/** Which flower grows on a day. All varieties take their turn, so none comes back within a month.
+ *  Without a day (in lessons): marigold and starflower. */
 export function variety(day, light) {
-  const kinds = light ? MOON : SUN, colours = light ? MOON_COLOURS : SUN_COLOURS;
+  const kinds = light ? MOON : SUN, colours = light ? MOON_COLOURS : SUN_COLOURS, all = kinds.length * colours.length;
   if (!day) return { ...kinds[0], colour: colours[0] };
-  let h = light ? 99 : 7;
-  for (const c of day) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-  h = (h ^ (h >>> 13)) >>> 0;
-  return { ...kinds[h % kinds.length], colour: colours[Math.floor(h / 64) % colours.length] };
+  // Weekdays are counted on their own for the sun and weekend days for the moon: those are the ones Past days shows.
+  const w = weekday(day), week = (numberOf(day) + 1 - w - 1) / 7, turn = light ? week * 2 + (w % 5) : week * 5 + (w < 5 ? w : w + 9);
+  const i = ((((turn * (light ? 5 : 7)) % all) + all) % all);
+  return { ...kinds[i % kinds.length], colour: colours[Math.floor(i / kinds.length)] };
 }
 const POT = { 0: '<circle class="soil" r="26"/>', 1: '<path class="soil" d="M-4 -26.500Q0 -29.500 4 -26.500L26.500 -4Q29.500 0 26.500 4L4 26.500Q0 29.500 -4 26.500L-26.500 4Q-29.500 0 -26.500 -4z"/>' };
-/** Round beds hold sun flowers, square ones moon flowers, so the two never differ by colour alone. */
+/** Round beds hold sun flowers, diamond ones moon flowers, so the two never differ by colour alone. */
 export const bedArt = (light) => POT[light];
 export function flowerArt(light, open, day, bed = true) {
   const v = variety(day, light);

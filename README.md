@@ -10,7 +10,7 @@ A daily puzzle of light and mirrors. It is day outside and shade inside the glas
 - About two to five minutes. Monday is gentle, Sunday is not.
 - Half-mirrors, which split the light, join on Wednesday. Moonlight, which opens its own flowers, joins at the weekend. Each comes with a short lesson you play.
 - Play by touch, mouse or keyboard. Sun and moon differ in shape and pattern, not only in colour.
-- Every day has its own flower. Solve the puzzle and it joins your page of past days.
+- A different flower grows every day, and none repeats within a month. Solve the puzzle and it joins your page of past days.
 - Past days, streaks and statistics are kept on your device and nowhere else.
 
 ## How puzzles are made

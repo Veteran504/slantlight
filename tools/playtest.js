@@ -31,12 +31,16 @@ async function open(name, size, { touch = false, seen = ['mirror', 'bolted', 'ha
   return { name, context, page, cell, press, shot };
 }
 async function layout({ page, name }, label) {
+  await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+  await page.waitForFunction(() => !document.getElementById('sky').getAnimations({ subtree: true }).some((a) => a.playState === 'running'));
   const r = await page.evaluate(() => {
     const small = [...document.querySelectorAll('button')].filter((b) => b.offsetParent && !b.closest('dialog:not([open])')).map((b) => [b, b.getBoundingClientRect()]).filter(([, q]) => q.width < 40 || q.height < 40).map(([b, q]) => `${b.id || b.dataset.cell || b.textContent} ${Math.round(q.width)}x${Math.round(q.height)}`);
     const g = document.querySelector('.grout').getBoundingClientRect(), c = document.querySelector('.cells').getBoundingClientRect(), off = Math.max(...['left', 'top', 'right', 'bottom'].map((k) => Math.abs(g[k] - c[k])));
-    return { off, over: document.documentElement.scrollWidth - innerWidth, tall: document.documentElement.scrollHeight - innerHeight, small };
+    // each band of light outside must end exactly at its square's window or edge
+    const b = document.querySelector('#board').getBoundingClientRect(), stray = [...document.querySelectorAll('#sky i')].filter((i) => { const q = i.getBoundingClientRect(); if (!q.width || !q.height) return false; const across = i.classList.contains('to0') || i.classList.contains('to2'); const gap = i.classList.contains('to0') ? q.left - b.right : i.classList.contains('to2') ? q.right - b.left : i.classList.contains('to1') ? q.top - b.bottom : q.bottom - b.top; const mid = across ? ((q.top + q.bottom) / 2 - c.top) / c.height : ((q.left + q.right) / 2 - c.left) / c.width, n = document.querySelectorAll('.cells [role=row]').length, k = mid * n - 0.5; return Math.abs(gap) > 1.5 || Math.abs(k - Math.round(k)) > 0.05; }).length;
+    return { stray, off, over: document.documentElement.scrollWidth - innerWidth, tall: document.documentElement.scrollHeight - innerHeight, small };
   });
-  check(r.off < 1.5, `${name} ${label}: squares are ${r.off.toFixed(1)}px off the drawing`); check(r.over <= 0, `${name} ${label}: ${r.over}px too wide`); check(r.tall <= 0, `${name} ${label}: ${r.tall}px too tall`); check(!r.small.length, `${name} ${label}: small targets ${r.small.slice(0, 4)}`);
+  check(!r.stray, `${name} ${label}: ${r.stray} band(s) of light beside their square`); check(r.off < 1.5, `${name} ${label}: squares are ${r.off.toFixed(1)}px off the drawing`); check(r.over <= 0, `${name} ${label}: ${r.over}px too wide`); check(r.tall <= 0, `${name} ${label}: ${r.tall}px too tall`); check(!r.small.length, `${name} ${label}: small targets ${r.small.slice(0, 4)}`);
 }
 /** Plays the shortest solution by pressing squares. */
 async function play(t, p) {
@@ -121,7 +125,7 @@ const jobs = {
     const d = latest(6), t = await open('newcomer', { width: 390, height: 844 }, { touch: true, seen: [], day: d }), { page } = t;
     for (const l of LESSONS) {
       await page.waitForFunction((x) => document.getElementById('lesson-title').textContent === x, l.title);
-      await play(t, l.p); await page.waitForSelector('#lesson-next:not([hidden])'); await t.press(page.locator('#lesson-next'));
+      await play(t, l.p); await page.waitForSelector('#lesson-next:not([hidden])'); await page.waitForTimeout(80); await layout(t, `lesson ${l.id} solved`); await t.press(page.locator('#lesson-next'));
     }
     await page.waitForSelector('#lesson', { state: 'hidden' });
     const clear = async (when) => check(await page.textContent('#moves') === '0 moves' && await page.locator('.cells .mine').count() === 0, `newcomer: board not empty ${when}: ${await page.textContent('#moves')}`);
@@ -142,7 +146,7 @@ const jobs = {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(12) });
     for (const x of [16, 20, 25]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(x) });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.waitForTimeout(80);
-    await t.cell(c).evaluate((b) => b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))); // the browser's own click, arriving late
+    await t.cell(c).evaluate((b) => b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))); // the browser's own click, arriving late
     const after = await t.cell(c).getAttribute('aria-label'); check(await t.cell(c).getAttribute('class') === 'mine' && after !== before, `slide: ${after}`);
     await t.press(page.locator('#stats-open')); const q = await page.locator('#stats').boundingBox(); await page.touchscreen.tap(q.x + 6, q.y + q.height / 2); check(await page.locator('#stats').isVisible(), 'slide: dialog closed from inside'); await page.touchscreen.tap(q.x + 20, q.y - 30); check(!(await page.locator('#stats').isVisible()), 'slide: dialog did not close from outside');
   },
@@ -153,8 +157,19 @@ const jobs = {
     await look('lesson'); await page.click('#lesson-skip'); await look('board'); await play(t, await puzzleOf(latest(6))); await page.waitForSelector('#result[open]'); await look('result'); await page.click('#result [data-close]');
     for (const d of ['archive', 'stats', 'help']) { await page.click(`#${d}-open`); await look(d); await page.click(`#${d} [data-close]`); }
   },
+  /** Reading aloud, keyboard focus, a wrong start in a lesson, large text, and a dark device before the puzzles have loaded. */
+  async care() {
+    const d = latest(4), t = await open('care', { width: 390, height: 844 }, { day: d }), { page } = t, k = (x) => page.keyboard.press(x);
+    await page.click('#hint'); check(/Row \d, column \d/.test(await page.textContent('#say')), 'care: a hint does not say where');
+    await page.locator('#tray .slot').first().focus(); await k('2'); check(await page.evaluate(() => Boolean(document.activeElement.closest('.slot'))), 'care: focus lost in the tray');
+    const p = await puzzleOf(d); await t.cell(p.solutions[0].placed[0][0]).click(); await page.focus('#undo'); await k('Enter'); check(await page.evaluate(() => document.activeElement.dataset.cell !== undefined), 'care: focus lost after the last undo');
+    await page.addStyleTag({ content: 'html{font-size:200%!important}' }); await page.waitForTimeout(100); check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'care: too wide with large text'); await t.shot('large');
+    const n = await open('care-new', { width: 360, height: 640 }, { touch: true, seen: [] }); await n.press(n.cell(11)); await n.press(n.cell(13)); check(await n.page.locator('#back').isVisible(), 'care: no way back in a lesson'); await n.press(n.page.locator('#back')); await n.press(n.cell(13)); await n.page.waitForSelector('#lesson-next:not([hidden])'); await layout(n, 'lesson after a wrong start');
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', serviceWorkers: 'block' }), q = await c.newPage(); await q.route('**/puzzles.js', async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); }); await q.goto(url, { waitUntil: 'commit' }); await q.waitForSelector('h1'); await q.waitForTimeout(300);
+    check(await q.evaluate(() => getComputedStyle(document.documentElement).backgroundColor) === 'rgb(43, 65, 73)', 'care: a dark device first gets a bright page');
+  },
   async calm() {
-    const d = latest(5), p = await puzzleOf(d), t = await open('calm', { width: 844, height: 390 }, { touch: true, day: d, options: { reducedMotion: 'reduce' } }); await t.shot('start'); await layout(t, 'landscape'); await play(t, p); await won(t, p, d);
+    const d = latest(5), p = await puzzleOf(d), t = await open('calm', { width: 844, height: 390 }, { touch: true, day: d, options: { reducedMotion: 'reduce' } }); await t.shot('start'); await layout(t, 'landscape'); await t.page.setViewportSize({ width: 932, height: 370 }); await t.page.waitForTimeout(100); await layout(t, 'large phone, landscape'); await t.shot('wide'); await play(t, p); await won(t, p, d);
   },
 };
 try {

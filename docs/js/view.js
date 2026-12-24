@@ -23,7 +23,10 @@ const planterArt = (cell) => {
 export class BoardView {
   constructor(root, sky, handlers) {
     this.root = root; this.sky = sky; this.bands = new Map();
-    new ResizeObserver(() => this.#placeSky()).observe(document.body); this.on = handlers; this.focus = 0; this.before = new Map();
+    // Anything that can move the board moves the light outside with it.
+    const moved = new ResizeObserver(() => this.#placeSky());
+    for (const el of [document.body, ...document.body.children, ...root.parentElement.children]) moved.observe(el);
+    document.fonts?.ready.then(() => this.#placeSky()); this.on = handlers; this.focus = 0; this.before = new Map();
     root.innerHTML = '<svg aria-hidden="true" fill="none"><g data-l="floor"></g><g data-l="warm"></g><g data-l="soil"></g><g data-l="light"></g><g data-l="flowers"></g><g data-l="walls"></g><g data-l="pieces"></g><g data-l="mark"></g></svg><div class="cells" role="grid" aria-label="Board"></div>';
     this.svg = root.querySelector('svg'); this.cells = root.querySelector('.cells');
     this.layer = Object.fromEntries([...this.svg.querySelectorAll('[data-l]')].map((g) => [g.dataset.l, g]));
@@ -143,6 +146,9 @@ export class BoardView {
     const [x, y] = at(this.p, cell);
     this.layer.mark.innerHTML = `<rect class="hint" x="${x - 28}" y="${y - 28}" width="56" height="56" rx="8"/>`;
   }
+  /** Fades a piece where it came from while it is being dragged. */
+  hold(cell) { this.layer.pieces.querySelector('.held')?.classList.remove('held'); if (cell !== null) this.layer.pieces.querySelector(`[data-c="${cell}"]`)?.classList.add('held'); }
+  focusBoard() { this.buttons[this.focus]?.focus({ preventScroll: true }); }
   /** The whole room warms up, spreading from the flowers. */
   celebrate() {
     const p = this.p;

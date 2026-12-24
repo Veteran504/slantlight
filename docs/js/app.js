@@ -15,7 +15,8 @@ const dark = matchMedia('(prefers-color-scheme: dark)');
 /** Dusk outside on days with moonlight, and whenever the device asks for dark. */
 function sky() {
   document.documentElement.dataset.sky = dark.matches || game?.p.windows.some((w) => w.light) ? 'dusk' : 'day';
-  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--page').trim();
+  const page = getComputedStyle(document.documentElement).getPropertyValue('--page').trim();
+  for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = page;
 }
 dark.addEventListener('change', () => sky());
 
@@ -27,10 +28,12 @@ let leftOpen = null;
 let first = true;
 
 const view = new BoardView($('board'), $('sky'), { lift: takeBack });
-const say = (text) => { $('say').textContent = text; };
+/** Shows a line under the board. `more` is only read aloud. */
+const say = (text, more = '') => { $('say').textContent = text; if (more) { const s = document.createElement('span'); s.className = 'aloud'; s.textContent = `. ${more}`; $('say').append(s); } };
 
 // --- drawing ---
 function draw(options) {
+  const focus = document.activeElement, slot = focus?.closest?.('.slot')?.dataset.type;
   const ms = view.draw(game.pieces, { selected: game.done ? null : selected, ...options });
   const left = game.left, types = Object.keys(game.p.tray).filter((t) => game.p.tray[t]);
   $('moves').textContent = `${game.moves} ${game.moves === 1 ? 'move' : 'moves'}`;
@@ -43,6 +46,9 @@ function draw(options) {
   $('reset').disabled = game.done || (!game.placed.size && !game.turned.size);
   $('hint').disabled = game.done;
   document.querySelector('.tools').hidden = game.done && !lesson;
+  // The tray was drawn anew and buttons may have gone dim: keyboard focus must not get lost.
+  if (slot) $('tray').querySelector(`[data-type=${slot}]:not(:disabled)`)?.focus({ preventScroll: true });
+  if ((slot && !document.activeElement?.closest('.slot')) || (focus?.disabled && focus.closest('.tools'))) view.focusBoard();
   return ms;
 }
 function acted(ok) {
@@ -72,7 +78,7 @@ function press(cell) {
 function takeBack(cell) { if (game.placed.has(cell)) { const t = game.placed.get(cell).type; if (game.lift(cell)) { selected = null; kind = t; acted(true); } } }
 function undo() { if (game.undo()) { selected = null; acted(true); } }
 function reset() { if (game.reset()) { selected = null; acted(true); } }
-function hint() { const h = game.hint(); if (h) { startClock(); keep(); view.mark(h.cell); say(h.text); view.buttons[h.cell].scrollIntoView?.({ block: 'nearest' }); } }
+function hint() { const h = game.hint(); if (h) { startClock(); keep(); view.mark(h.cell); say(h.text, `Row ${Math.floor(h.cell / game.p.w) + 1}, column ${(h.cell % game.p.w) + 1}`); view.buttons[h.cell].scrollIntoView?.({ block: 'nearest' }); } }
 
 /** Dragging works from the tray and between squares; a press without movement is a tap. */
 function dragging(root, begin) {
@@ -84,9 +90,10 @@ function dragging(root, begin) {
   });
 }
 let drag = null;
-/** After a drag the browser may still send a click for it, sometimes late. It is ignored until the next real press. */
-let dragEnded = -1e9;
-for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { dragEnded = -1e9; }, true);
+/** After a drag the browser may still send a click for it, sometimes late. It is ignored until the next real press.
+ *  Clicks from a keyboard or a screen reader have no press before them; their `detail` is 0. */
+let dragged = false;
+addEventListener('pointerdown', () => { dragged = false; }, true);
 addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   if (!drag.ghost && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 9) {
@@ -95,6 +102,7 @@ addEventListener('pointermove', (e) => {
     drag.ghost.style.width = `${view.cells.clientWidth / game.p.w}px`;
     drag.ghost.innerHTML = `<svg viewBox="-30 -30 60 60" fill="none">${pieceArt(drag.type, drag.slant, false)}</svg>`;
     document.body.append(drag.ghost); document.body.classList.add('dragging');
+    if (drag.cell !== undefined) view.hold(drag.cell); else [...$('tray').querySelectorAll(`[data-type=${drag.type}] .lean`)].at(-1)?.classList.add('held');
   }
   if (!drag.ghost) return;
   drag.ghost.style.transform = `translate(${e.clientX}px,${e.clientY - (e.pointerType === 'touch' ? 34 : 0)}px) translate(-50%,-50%)`;
@@ -105,8 +113,8 @@ function drop(e, cancelled) {
   if (!drag || e.pointerId !== drag.id) return;
   const d = drag; drag = null;
   if (!d.ghost) return;
-  d.ghost.remove(); document.body.classList.remove('dragging'); view.mark(null);
-  dragEnded = performance.now();
+  d.ghost.remove(); document.body.classList.remove('dragging'); view.mark(null); view.hold(null); $('tray').querySelector('.held')?.classList.remove('held');
+  dragged = true;
   if (cancelled) return;
   // A finger that slid a little but never left its square or slot meant to tap.
   const finger = view.cellAt(e.clientX, e.clientY), slot = document.elementFromPoint(e.clientX, e.clientY)?.closest('.slot');
@@ -119,7 +127,7 @@ function drop(e, cancelled) {
 }
 addEventListener('pointerup', (e) => drop(e, false));
 addEventListener('pointercancel', (e) => drop(e, true));
-addEventListener('click', (e) => { if (performance.now() - dragEnded < 600) { e.stopPropagation(); e.preventDefault(); } }, true);
+addEventListener('click', (e) => { if (dragged && e.detail > 0) { e.stopPropagation(); e.preventDefault(); } }, true);
 dragging(view.cells, (e) => { const cell = Number(e.target.dataset.cell), x = game.placed.get(cell); return x && { cell, ...x }; });
 dragging($('tray'), (e) => { const type = e.target.closest('.slot')?.dataset.type; return type && game.left[type] > 0 && { type, slant: 0 }; });
 
@@ -163,7 +171,7 @@ async function openDay(d, { lessons = true } = {}) {
   const hash = d === today() ? '' : `#${d}`;
   if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
   sky(); view.rest(); view.show(p, d); draw(first && !game.done ? { arrive: true } : { still: true }); first = false;
-  if (game.done) { view.celebrate(); say('Every flower is open'); $('result-open').hidden = false; } else { $('result-open').hidden = true; if (game.moves) startClock(); say(`Open ${p.flowers.length} flowers. Fewest moves: ${p.moves}`); }
+  if (game.done) { view.celebrate(); say('Every flower is open'); $('result-open').hidden = false; } else { $('result-open').hidden = true; if (game.moves) startClock(); say(game.moves ? `${game.light.lit.size} of ${p.flowers.length} flowers open` : `Open ${p.flowers.length} flowers. Fewest moves: ${p.moves}`); }
 }
 function teach(list, i, then) {
   stopClock(); clearTimeout(winTimer); request++;
