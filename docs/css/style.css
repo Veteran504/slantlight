@@ -24,7 +24,7 @@ button:not(:disabled):active { transform: scale(.98); }
 a { color: inherit; }
 .main { background: var(--ink); color: var(--page); font-weight: 600; padding: 0 20px; }
 .quiet { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
-@media (hover: hover) { .tools button:not(:disabled):hover, nav button:hover, .quiet:hover, .month button:not(:disabled):hover, #lessons button:hover, #days button:not(:disabled):hover { background: var(--line); } }
+@media (hover: hover) { .tools button:not(:disabled):hover, nav button:hover, .quiet:hover, .month button:not(:disabled):hover, #lessons button:hover, #levels button:hover, #days button:not(:disabled):hover { background: var(--line); } }
 
 /* Light outside the board */
 #sky { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -36,10 +36,10 @@ a { color: inherit; }
 
 header, main { position: relative; }
 header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; max-width: 636px; margin: 0 auto; padding: 0 4px; }
-nav { display: flex; flex-wrap: wrap; margin-right: -8px; } nav button { white-space: nowrap; }
+nav { display: flex; flex-wrap: wrap; margin-right: -6px; } nav button { white-space: nowrap; padding: 0 6px; }
 main { --fit: min(100vw - 16px, 100dvh - 296px, 620px); --size: max(min(100vw - 16px, 280px), var(--fit)); display: grid; justify-content: center; grid-template-columns: max(var(--size), min(100vw - 16px, 344px)); row-gap: 8px; }
 .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 8px; padding: 0 4px; }
-#date { font-size: 1.5rem; line-height: 1.75rem; } #number { color: var(--soft); }
+#date { font-size: 1.5rem; line-height: 1.75rem; } #number { color: var(--soft); } #today { margin: -10px -8px -10px 0; }
 
 #board { position: relative; width: var(--size); user-select: none; -webkit-user-select: none; }
 #board > svg { display: block; width: 100%; filter: drop-shadow(0 6px 10px #14302a24); }
@@ -75,6 +75,7 @@ path.new { stroke-dasharray: 1 1; stroke-linecap: butt; animation: run 24ms line
 .under { fill: #0b1a17; } .glass { fill: #fdfefb; stroke: #0b1a17; stroke-width: 2; } .shine { stroke: #a9cdc9; stroke-width: 2; stroke-linecap: round; }
 .half { fill: #5fae9f; stroke: #0b1a17; stroke-width: 2; } .gap { stroke: #fdfefb; stroke-width: 4; } .clip { stroke: #0b1a17; stroke-width: 2; }
 .plate { fill: #0f2420; stroke: #a9bcb6; stroke-width: 2; } .screw { stroke: #a9bcb6; stroke-width: 2.5; stroke-linecap: round; }
+.slat { fill: #dce6e1; stroke: #0b1a17; stroke-width: 1.5; } .rails { stroke: #a9bcb6; stroke-width: 4; stroke-linecap: round; }
 .ring { stroke: #fafcf8; stroke-opacity: 0; stroke-width: 1.5; } .selected .ring { stroke-opacity: .7; }
 .hint { stroke: #fff; stroke-width: 4; stroke-dasharray: 9 6; animation: march 1s linear infinite; } @keyframes march { to { stroke-dashoffset: -15; } }
 
@@ -100,11 +101,14 @@ path.new { stroke-dasharray: 1 1; stroke-linecap: butt; animation: run 24ms line
 dialog { border: 0; border-radius: 12px; background: var(--sheet); color: var(--ink); width: min(100vw - 24px, 420px); max-height: calc(100dvh - 24px); padding: 24px; overflow: auto; overscroll-behavior: contain; }
 dialog[open] { display: grid; gap: 16px; animation: rise .3s var(--ease); } @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
 dialog::backdrop { background: #14302a8c; }
-.foot { display: flex; align-items: end; justify-content: space-between; gap: 16px; } .foot p { flex: 1; text-wrap: pretty; } .foot button { margin: 0 -8px -12px 0; } .foot p:not(:only-child) { padding-bottom: 0; }
+.foot { display: flex; align-items: end; justify-content: space-between; gap: 16px; } .foot p { flex: 1; text-wrap: pretty; } .foot button { margin: 0 -8px -12px auto; } .foot p:not(:only-child) { padding-bottom: 0; }
 #result-flowers { margin: -24px -24px 0; padding: 12px 24px 0; background: var(--floor); border-radius: 12px 12px 0 0; } #result-flowers svg { display: block; width: 100%; max-width: 330px; margin: 0 auto; }
 .stem { stroke: #7fae69; stroke-width: 4; stroke-linecap: round; } .leaf { fill: #649456; }
 #result h2 { font-size: 2rem; line-height: 2.25rem; } #result .main { justify-self: start; }
 #copied:empty { display: none; } textarea { width: 100%; font: inherit; font-size: 1rem; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; } .head button { margin: -10px -8px -10px 0; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; } .acts .quiet { background: none; color: inherit; font-weight: 500; }
+#levels { display: grid; margin: -4px -8px; } #levels button { display: grid; grid-template-columns: 1fr auto; text-align: left; padding: 8px; row-gap: 0; } #levels b { font-size: 1.25rem; font-weight: 600; } #levels span { grid-column: 1 / 3; } #carry-on { justify-self: start; }
 #stats-list { display: grid; gap: 4px; } #stats-list div { display: flex; justify-content: space-between; line-height: 2rem; } dd { font-weight: 600; }
 .month { display: flex; align-items: center; margin: -12px -12px -8px 0; } .month p { flex: 1; } .month button { width: 44px; padding: 0; } .month svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; vertical-align: middle; }
 #days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 0; margin: 0 -12px; text-align: center; font-size: 1rem; line-height: 1.25rem; } #days b { font-weight: 500; color: var(--soft); }
@@ -124,7 +128,7 @@ kbd { font: inherit; font-weight: 600; box-shadow: inset 0 0 0 1px var(--line), 
   .top { grid-area: 2 / 1; position: relative; display: block; padding: 0; margin-top: 40px; } #date { font-size: 2rem; line-height: 2.25rem; white-space: normal; text-wrap: balance; }
   #lesson { grid-area: 3 / 1; position: relative; margin-top: 40px; padding: 0; gap: 8px; } #lesson h2 { font-size: 2rem; line-height: 2.25rem; }
   .side { grid-area: 4 / 1; position: relative; margin-top: 24px; gap: 16px; } .line { padding: 0; min-height: 48px; line-height: 1.5rem; }
-  .tools { margin: 0 -8px; }
+  .tools { margin: 0 -8px; } #today { margin: 0 0 0 -8px; }
   body.teaching, .teaching main { --size: min(100vw - 424px, 100dvh - 64px, 620px); }
 }
 @media (max-height: 480px) and (min-width: 500px) {

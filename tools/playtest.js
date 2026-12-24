@@ -5,6 +5,8 @@ import { chromium } from 'playwright-core';
 import { serve } from './serve.js';
 import { puzzleOf } from '../docs/js/daily.js';
 import { LESSONS } from '../docs/js/lessons.js';
+import { practice } from '../docs/js/generator.js';
+import { fromHash } from '../docs/js/practice.js';
 import { addDays, today, weekday } from '../docs/js/dates.js';
 
 const args = process.argv.slice(2), at = args.indexOf('--shots'), shots = at >= 0 ? args.splice(at, 2)[1] : 'shots';
@@ -16,7 +18,7 @@ const check = (ok, text) => { if (!ok) problems.push(text); };
 /** The latest day with this weekday (0 Monday) that is open to play. */
 const latest = (w) => { let d = today(); while (weekday(d) !== w) d = addDays(d, -1); return d; };
 
-async function open(name, size, { touch = false, seen = ['mirror', 'bolted', 'half', 'moon'], day, options = {}, clock, results = {} } = {}) {
+async function open(name, size, { touch = false, seen = ['mirror', 'bolted', 'half', 'moon', 'louvre'], day, options = {}, clock, results = {} } = {}) {
   const context = await browser.newContext({ viewport: size, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1, ...options });
   await context.addInitScript((d) => { if (!localStorage.getItem('slantlight')) localStorage.setItem('slantlight', d); }, JSON.stringify({ seen, results }));
   const page = await context.newPage();
@@ -82,7 +84,7 @@ const jobs = {
   async touch768() {
     const d = latest(6), p = await puzzleOf(d), results = Object.fromEntries(Array.from({ length: 23 }, (_, i) => [`2026-12-${String(i + 1).padStart(2, '0')}`, { moves: i % 3 ? 5 : 8, ms: 2e5, hints: 0, fewest: 5, onTime: true }]).filter((x, i) => i % 5 && x[0] !== d)), t = await open('768', { width: 768, height: 1024 }, { touch: true, day: d, results });
     await t.shot('start'); await layout(t, 'board'); await play(t, p); await won(t, p, d); await t.press(t.page.locator('#result [data-close]'));
-    for (const b of ['archive', 'stats', 'help']) { await t.press(t.page.locator(`#${b}-open`)); await t.page.waitForTimeout(250); await t.shot(b); await layout(t, b); await t.press(t.page.locator(`#${b} [data-close]`)); }
+    for (const b of ['archive', 'stats', 'help', 'practice']) { if (b === 'stats') await t.press(t.page.locator('#archive-open')); await t.press(t.page.locator(`#${b}-open`)); await t.page.waitForTimeout(250); await t.shot(b); await layout(t, b); await t.press(t.page.locator(`#${b} [data-close]`)); }
   },
   async keyboard1440() {
     const d = latest(4), p = await puzzleOf(d), t = await open('1440', { width: 1440, height: 900 }, { day: d }), { page } = t, k = (x) => page.keyboard.press(x);
@@ -123,7 +125,7 @@ const jobs = {
   /** Solves every lesson as a new player on a Sunday, then looks at the real puzzle. */
   async newcomer() {
     const d = latest(6), t = await open('newcomer', { width: 390, height: 844 }, { touch: true, seen: [], day: d }), { page } = t;
-    for (const l of LESSONS) {
+    for (const l of LESSONS.slice(0, 4)) {
       await page.waitForFunction((x) => document.getElementById('lesson-title').textContent === x, l.title);
       await play(t, l.p); await page.waitForSelector('#lesson-next:not([hidden])'); await page.waitForTimeout(80); await layout(t, `lesson ${l.id} solved`); await t.press(page.locator('#lesson-next'));
     }
@@ -148,14 +150,14 @@ const jobs = {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.waitForTimeout(80);
     await t.cell(c).evaluate((b) => b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))); // the browser's own click, arriving late
     const after = await t.cell(c).getAttribute('aria-label'); check(await t.cell(c).getAttribute('class') === 'mine' && after !== before, `slide: ${after}`);
-    await t.press(page.locator('#stats-open')); const q = await page.locator('#stats').boundingBox(); await page.touchscreen.tap(q.x + 6, q.y + q.height / 2); check(await page.locator('#stats').isVisible(), 'slide: dialog closed from inside'); await page.touchscreen.tap(q.x + 20, q.y - 30); check(!(await page.locator('#stats').isVisible()), 'slide: dialog did not close from outside');
+    await t.press(page.locator('#archive-open')); await t.press(page.locator('#stats-open')); const q = await page.locator('#stats').boundingBox(); await page.touchscreen.tap(q.x + 6, q.y + q.height / 2); check(await page.locator('#stats').isVisible(), 'slide: dialog closed from inside'); await page.touchscreen.tap(q.x + 20, q.y - 30); check(!(await page.locator('#stats').isVisible()), 'slide: dialog did not close from outside');
   },
   /** axe-core looks for accessibility faults on every screen. */
   async access() {
     const t = await open('access', { width: 390, height: 844 }, { day: latest(6), seen: [], options: { bypassCSP: true } }), { page } = t, axe = fs.readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
     const look = async (n) => { await page.waitForTimeout(350); await page.evaluate(axe); for (const v of await page.evaluate(async () => (await window.axe.run()).violations.map((x) => `${x.id} at ${x.nodes[0].target}`))) problems.push(`access ${n}: ${v}`); };
     await look('lesson'); await page.click('#lesson-skip'); await look('board'); await play(t, await puzzleOf(latest(6))); await page.waitForSelector('#result[open]'); await look('result'); await page.click('#result [data-close]');
-    for (const d of ['archive', 'stats', 'help']) { await page.click(`#${d}-open`); await look(d); await page.click(`#${d} [data-close]`); }
+    for (const d of ['archive', 'stats', 'help', 'practice']) { if (d === 'stats') await page.click('#archive-open'); await page.click(`#${d}-open`); await look(d); await page.click(`#${d} [data-close]`); }
   },
   /** Reading aloud, keyboard focus, a wrong start in a lesson, large text, and a dark device before the puzzles have loaded. */
   async care() {
@@ -167,6 +169,25 @@ const jobs = {
     const n = await open('care-new', { width: 360, height: 640 }, { touch: true, seen: [] }); await n.press(n.cell(11)); await n.press(n.cell(13)); check(await n.page.locator('#back').isVisible(), 'care: no way back in a lesson'); await n.press(n.page.locator('#back')); await n.press(n.cell(13)); await n.page.waitForSelector('#lesson-next:not([hidden])'); await layout(n, 'lesson after a wrong start');
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', serviceWorkers: 'block' }), q = await c.newPage(); await q.route('**/puzzles.js', async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); }); await q.goto(url, { waitUntil: 'commit' }); await q.waitForSelector('h1'); await q.waitForTimeout(300);
     check(await q.evaluate(() => getComputedStyle(document.documentElement).backgroundColor) === 'rgb(43, 65, 73)', 'care: a dark device first gets a bright page');
+  },
+  /** All four practice levels through the page, the next puzzle, a reload in the middle, a shared address, and the way back. */
+  async practice() {
+    const t = await open('practice', { width: 390, height: 844 }, { touch: true, seen: ['mirror', 'bolted', 'half', 'moon'] }), { page } = t, now = async (level) => { await page.waitForFunction((l) => location.hash.startsWith(`#practice-${l}`) && /Open|open/.test(document.getElementById('say').textContent), level); return fromHash(new URL(page.url()).hash.slice(1)); };
+    await play(t, { ...(await puzzleOf(today())), solutions: [{ placed: (await puzzleOf(today())).solutions[0].placed.slice(0, 1), turned: [] }] });
+    let first = true;
+    for (const level of ['easy', 'medium', 'hard', 'expert']) {
+      await t.press(page.locator('#practice-open')); await t.press(page.locator(`[data-level=${level}]`));
+      if (level === 'medium') { await page.waitForSelector('#lesson:not([hidden])'); check((await page.textContent('#lesson-title')).includes('louvre'), 'practice: no louvre lesson'); await t.shot('lesson'); await play(t, LESSONS[4].p); await page.waitForSelector('#lesson-next:not([hidden])'); await t.press(page.locator('#lesson-next')); await page.waitForSelector('#lesson', { state: 'hidden' }); }
+      const a = await now(level), p = practice(a.level, a.seed); check(a.level === level, `practice: wrong level ${a.level}`); await t.shot(level); await layout(t, level);
+      if (level === 'hard') { const c = p.solutions[0].placed[0][0]; await t.press(t.cell(c)); await page.reload(); await page.waitForSelector('.cells .mine'); check(await page.textContent('#moves') === '1 move', 'practice: lost by a reload'); await t.press(t.cell(c)); await t.press(page.locator('#back')); await play(t, p); await page.waitForSelector('#result[open]'); }
+      else { await play(t, p); await won(t, p, level); }
+      check(await page.locator('#again').isVisible() && !(await page.locator('#next').isVisible()), 'practice: result buttons');
+      if (first) { first = false; await page.waitForTimeout(400); await t.shot('result'); await t.press(page.locator('#again')); await page.waitForSelector('#result', { state: 'hidden' }); await page.waitForFunction((h) => !location.hash.endsWith(h), a.seed); const b = await now(level); check(b.level === level && b.seed !== a.seed, 'practice: next puzzle'); await play(t, practice(b.level, b.seed)); await page.waitForSelector('#result[open]'); }
+      await t.press(page.locator('#result [data-close]'));
+    }
+    const address = page.url(), data = await page.evaluate(() => JSON.parse(localStorage.getItem('slantlight'))); check(JSON.stringify(data.practice.solved) === '{"easy":2,"medium":1,"hard":1,"expert":1}', `practice: counted ${JSON.stringify(data.practice.solved)}`); check(!Object.keys(data.results).length, 'practice: touched the daily results');
+    await t.press(page.locator('#today')); await page.waitForFunction(() => /^Puzzle/.test(document.getElementById('number').textContent) && !document.getElementById('number').hidden); check(await page.locator('.cells .mine').count() === 1, 'practice: the daily game was lost'); check(new URL(page.url()).hash === '', 'practice: address stays');
+    const friend = await browser.newContext({ viewport: { width: 1200, height: 800 } }); await friend.addInitScript(() => localStorage.setItem('slantlight', '{"seen":["mirror","bolted","half","moon","louvre"]}')); const q = await friend.newPage(); await q.goto(address); await q.waitForFunction(() => /^Practice, expert/.test(document.getElementById('date').textContent)); const f = fromHash(new URL(address).hash.slice(1)); check(await q.locator('.cells .free').count() + practice(f.level, f.seed).bolted.length + await q.locator('.cells .shut').count() === 49, 'practice: a shared address shows another puzzle'); await q.screenshot({ path: `${shots}/practice-friend.png` });
   },
   async calm() {
     const d = latest(5), p = await puzzleOf(d), t = await open('calm', { width: 844, height: 390 }, { touch: true, day: d, options: { reducedMotion: 'reduce' } }); await t.shot('start'); await layout(t, 'landscape'); await t.page.setViewportSize({ width: 932, height: 370 }); await t.page.waitForTimeout(100); await layout(t, 'large phone, landscape'); await t.shot('wide'); await play(t, p); await won(t, p, d);

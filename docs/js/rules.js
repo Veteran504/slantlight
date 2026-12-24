@@ -4,11 +4,14 @@
  *              bolted: [{cell, type, slant}], tray: {mirror, half}, moves, solutions }
  *  cell = y * w + x.  dir: 0 right, 1 down, 2 left, 3 up (the way the light travels).
  *  type: 'mirror' turns light; 'half' turns it and also lets it through.  slant: 0 is /, 1 is \.
+ *        'louvre' (always bolted, only in practice) lets light pass along its slats: slant 0 left-right, 1 up-down.
  *  light: 0 sun, 1 moon.  Flowers only answer to their own light, and let all light pass.
  */
 export const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
 const TURN = [[3, 2, 1, 0], [1, 0, 3, 2]];
 export const turned = (dir, slant) => TURN[slant][dir];
+/** Where light going `dir` leaves a piece. */
+export const through = (type, slant, dir) => (type === 'louvre' ? (dir % 2 === slant ? [dir] : []) : type === 'half' ? [dir, turned(dir, slant)] : [turned(dir, slant)]);
 
 export const ahead = (p, cell, dir) => {
   const x = (cell % p.w) + DX[dir], y = Math.floor(cell / p.w) + DY[dir];
@@ -36,7 +39,7 @@ export function trace(p, pieces) {
       if (walls.has(b.cell) || seen.has(key)) continue;
       seen.add(key);
       const piece = pieces.get(b.cell);
-      const out = !piece ? [b.dir] : piece.type === 'half' ? [b.dir, turned(b.dir, piece.slant)] : [turned(b.dir, piece.slant)];
+      const out = piece ? through(piece.type, piece.slant, b.dir) : [b.dir];
       const i = steps.push({ ...b, out }) - 1;
       const flower = flowers.get(b.cell);
       if (flower !== undefined && p.flowers[flower].light === b.light) lit.add(flower);

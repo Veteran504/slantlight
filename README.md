@@ -11,6 +11,7 @@ A daily puzzle of light and mirrors. It is day outside and shade inside the glas
 - Half-mirrors, which split the light, join on Wednesday. Moonlight, which opens its own flowers, joins at the weekend. Each comes with a short lesson you play.
 - Play by touch, mouse or keyboard. Sun and moon differ in shape and pattern, not only in colour.
 - A different flower grows every day, and none repeats within a month. Solve the puzzle and it joins your page of past days.
+- Practice as much as you like: four levels, a new puzzle at every tap, and a louvre that lets light through along its slats only. Each practice puzzle has its own address to share, and none counts for your streak.
 - Past days, streaks and statistics are kept on your device and nowhere else.
 
 ## How puzzles are made
@@ -23,6 +24,8 @@ Each puzzle comes from its date and nothing else. The date seeds a random genera
 4. It must also look different from the 45 days before it, whichever way you turn or mirror it.
 
 The puzzles up to January 2031 are made ahead and stored in [`docs/js/puzzles.js`](docs/js/puzzles.js), so a published puzzle never changes, not even if the generator does. `npm run make` adds later days. Should nobody do that, the browser makes them itself after that date, slowly (several seconds) and without step 4.
+
+Practice puzzles are made on your device when you ask for them, by the same generator and solver, from a level and a few random letters. The letters are in the address, so the same address gives the same puzzle to everyone.
 
 ## Run it and test it
 
@@ -42,6 +45,7 @@ The play test has only been run in Edge on Windows, at phone, tablet and desktop
 | `rules.js` | the board and where light goes |
 | `solver.js` | the complete search |
 | `generator.js` | puzzles from dates, and the plan for each weekday |
+| `practice.js`, `maker.js` | practice puzzles, made in the background |
 | `game.js`, `record.js` | moves, undo, hints; results and streaks |
 | `flowers.js` | the flower variety of each day |
 | `view.js`, `app.js` | drawing and input |

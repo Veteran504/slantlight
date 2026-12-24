@@ -24,12 +24,12 @@
   <h1>Slantlight</h1>
   <nav aria-label="Menu">
     <button type="button" id="archive-open">Past days</button>
-    <button type="button" id="stats-open">Stats</button>
+    <button type="button" id="practice-open">Practice</button>
     <button type="button" id="help-open">Help</button>
   </nav>
 </header>
 <main>
-  <div class="top"><h2 id="date">&nbsp;</h2><p id="number"></p></div>
+  <div class="top"><h2 id="date">&nbsp;</h2><p id="number"></p><button type="button" id="today" class="quiet" hidden>Today's puzzle</button></div>
   <section id="lesson" hidden aria-labelledby="lesson-title">
     <h2 id="lesson-title"></h2><p id="lesson-text" aria-live="polite"></p>
     <div><button type="button" id="lesson-next" class="main" hidden>Next lesson</button><button type="button" id="lesson-skip" class="quiet">Skip lessons</button></div>
@@ -49,15 +49,19 @@
   <div id="result-flowers"></div>
   <h2 id="result-title"></h2>
   <div><p id="result-text"></p><p id="result-more" class="soft"></p></div>
-  <button type="button" id="share" class="main">Share result</button>
+  <div class="acts"><button type="button" id="again" class="main" hidden>Next puzzle</button><button type="button" id="share" class="main">Share result</button></div>
   <p id="copied" role="status"></p><textarea id="plain" hidden readonly rows="5" aria-label="Your result"></textarea>
   <div class="foot"><p id="next" class="soft"></p><button type="button" data-close class="quiet">Close</button></div>
 </dialog>
 <dialog id="stats" aria-labelledby="stats-title"><h2 id="stats-title">Your stats</h2><dl id="stats-list"></dl><div class="foot"><p id="stats-note" class="soft"></p><button type="button" data-close class="quiet">Close</button></div></dialog>
-<dialog id="archive" aria-labelledby="archive-title"><h2 id="archive-title">Past days</h2>
+<dialog id="archive" aria-labelledby="archive-title"><div class="head"><h2 id="archive-title">Past days</h2><button type="button" id="stats-open" class="quiet">Your stats</button></div>
   <div class="month"><p id="month" aria-live="polite"></p>
   <button type="button" id="month-back" aria-label="Earlier month"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M11 3.500 5.500 9 11 14.500"/></svg></button><button type="button" id="month-on" aria-label="Later month"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M7 3.500 12.500 9 7 14.500"/></svg></button></div>
   <div id="days"></div><div class="foot"><p class="soft">A different flower grows every day. A bud is a puzzle you have begun, a star means the fewest moves. Past days don't count for your streak.</p><button type="button" data-close class="quiet">Close</button></div></dialog>
+<dialog id="practice" aria-labelledby="practice-title"><h2 id="practice-title">Practice</h2>
+  <p>As many puzzles as you like. They don't count for your streak.</p>
+  <button type="button" id="carry-on" class="main" hidden></button>
+  <div id="levels"></div><div class="foot"><p class="soft">Every puzzle has its own address, so you can send one to a friend.</p><button type="button" data-close class="quiet">Close</button></div></dialog>
 <dialog id="help" aria-labelledby="help-title"><h2 id="help-title">How to play</h2>
   <p>Lead the light from the windows to every flower. Planters stop it, flowers let it through.</p>
   <ul>
@@ -65,6 +69,7 @@
     <li><svg viewBox="-30 -30 60 60" fill="none" aria-hidden="true" data-art="mirror bolted"></svg><span>Bolted pieces can only be turned.</span></li>
     <li><svg viewBox="-30 -30 60 60" fill="none" aria-hidden="true" data-art="half"></svg><span>A half-mirror turns the light and also lets it through.</span></li>
     <li><svg viewBox="-30 -30 60 60" fill="none" aria-hidden="true" data-art="flower 1"></svg><span>Pointed flowers in diamond beds open for moonlight, round ones for sunlight.</span></li>
+    <li><svg viewBox="-30 -30 60 60" fill="none" aria-hidden="true" data-art="louvre bolted"></svg><span>Louvres, in practice puzzles, let light through along their slats only.</span></li>
   </ul>
   <p>Putting down, moving or turning a piece is one move. Turning a piece you just put down is free, and so is taking one back. Undone moves still count.</p>
   <p>Puzzles get harder from Monday to Sunday. A new one comes at midnight, your time.</p>

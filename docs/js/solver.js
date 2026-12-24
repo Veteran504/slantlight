@@ -36,7 +36,7 @@ export function search(p, budget, { maxSolutions = Infinity, maxEnds = Infinity 
         pending = after(cell, dir, light, pending);
         continue;
       }
-      const pass = (type, slant) => { const r = after(cell, turned(dir, slant), light, pending); return type === 'half' ? after(cell, dir, light, r) : r; };
+      const pass = (type, slant) => { if (type === 'louvre') return dir % 2 === slant ? after(cell, dir, light, pending) : pending; const r = after(cell, turned(dir, slant), light, pending); return type === 'half' ? after(cell, dir, light, r) : r; };
       if (kind[cell] === BOLT) {
         const b = p.bolted[info[cell]];
         if (choice[cell]) { pending = pass(b.type, choice[cell] === 2 ? 1 - b.slant : b.slant); continue; }

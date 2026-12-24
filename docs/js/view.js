@@ -8,10 +8,13 @@ const at = (p, c) => [(c % p.w) * U + U / 2, Math.floor(c / p.w) * U + U / 2];
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SPEED = 24, ARRIVE = 420;
 
-export const pieceArt = (type, slant, bolted) => `${bolted ? '<circle class="plate" r="26"/><path class="screw" d="M0 -23v5M0 18v5M-23 0h5M18 0h5"/>' : ''}
-  <g class="lean" style="transform:rotate(${slant ? 45 : -45}deg)"><rect class="under" x="-28" y="-2" width="56" height="8" rx="3"/>${type === 'half'
+/** How far a piece is turned: mirrors lean, the slats of a louvre lie or stand. */
+const angle = (type, slant) => (type === 'louvre' ? slant * 90 : slant ? 45 : -45);
+const SLATS = [-15, -5, 5, 15].map((y) => `<rect class="slat" x="-19" y="${y - 2.5}" width="38" height="5" rx="1"/>`).join('');
+export const pieceArt = (type, slant, bolted) => (type === 'louvre' ? `<g class="lean" style="transform:rotate(${angle(type, slant)}deg)">${SLATS}<path class="rails" d="M-21 -21V21M21 -21V21"/></g>` : `${bolted ? '<circle class="plate" r="26"/><path class="screw" d="M0 -23v5M0 18v5M-23 0h5M18 0h5"/>' : ''}
+  <g class="lean" style="transform:rotate(${angle(type, slant)}deg)"><rect class="under" x="-28" y="-2" width="56" height="8" rx="3"/>${type === 'half'
     ? '<rect class="half" x="-28" y="-5" width="56" height="9" rx="3"/><path class="gap" d="M-17 -.5h7M-3.500 -.5h7M10 -.5h7"/>'
-    : '<rect class="glass" x="-28" y="-5" width="56" height="9" rx="3"/><path class="shine" d="M-21 -2h24"/>'}<path class="clip" d="M-25 -5v9M25 -5v9"/></g>`;
+    : '<rect class="glass" x="-28" y="-5" width="56" height="9" rx="3"/><path class="shine" d="M-21 -2h24"/>'}<path class="clip" d="M-25 -5v9M25 -5v9"/></g>`);
 /** A zinc planter with a clipped hedge. The leaves differ from square to square but never from day to day. */
 const planterArt = (cell) => {
   let r = cell * 7919 + 13, leaves = '';
@@ -72,7 +75,8 @@ export class BoardView {
       now.set(key(s), true);
       const [x, y] = at(p, s.cell), d = delay(s), h = U / 2;
       const ray = (x1, y1, x2, y2, extra) => rays[s.light].push(`<path class="${d === null ? '' : 'new'}" ${d === null ? '' : `style="--d:${d + extra}ms"`} pathLength="1" d="M${x1} ${y1}L${x2} ${y2}"/>`);
-      ray(x - DX[s.dir] * h, y - DY[s.dir] * h, x, y, 0);
+      const stop = s.out.length ? 0 : 20; // light ends at the slats of a shut louvre
+      ray(x - DX[s.dir] * h, y - DY[s.dir] * h, x - DX[s.dir] * stop, y - DY[s.dir] * stop, 0);
       for (const o of s.out) {
         const gone = ahead(p, s.cell, o) < 0, far = gone ? h + EDGE : h;
         ray(x, y, x + DX[o] * far, y + DY[o] * far, SPEED / 2);
@@ -103,7 +107,7 @@ export class BoardView {
         const [px, py] = at(this.p, c);
         box.insertAdjacentHTML('beforeend', `<g data-c="${c}" data-t="${x.type + x.bolted}" transform="translate(${px} ${py})"><rect class="ring" x="-28.500" y="-28.500" width="57" height="57" rx="4"/><g class="piece ${x.bolted || quiet || this.firstDraw ? '' : 'drop'}">${pieceArt(x.type, x.slant, x.bolted)}</g></g>`);
         g = box.lastElementChild;
-      } else g.querySelector('.lean').style.transform = `rotate(${x.slant ? 45 : -45}deg)`;
+      } else g.querySelector('.lean').style.transform = `rotate(${angle(x.type, x.slant)}deg)`;
       g.classList.toggle('selected', c === selected);
     }
     for (const g of keep.values()) g.remove();
@@ -117,6 +121,7 @@ export class BoardView {
       const x = pieces.get(c), f = p.flowers.findIndex((q) => q.cell === c);
       const win = p.windows.filter((w) => w.cell === c).map((w) => `, ${w.light ? 'moonlight' : 'sunlight'} enters here going ${DIRS[w.dir]}`).join('');
       const what = p.walls.includes(c) ? 'planter' : f >= 0 ? `${p.flowers[f].light ? 'moon' : 'sun'} flower, ${t.lit.has(f) ? 'open' : 'closed'}`
+        : x?.type === 'louvre' ? `louvre, slats ${x.slant ? 'up and down' : 'left to right'}`
         : x ? `${x.bolted ? 'bolted ' : ''}${x.type === 'half' ? 'half-mirror' : 'mirror'} leaning ${x.slant ? 'left' : 'right'}` : 'empty';
       b.setAttribute('aria-label', `Row ${Math.floor(c / p.w) + 1}, column ${(c % p.w) + 1}: ${what}${win}${lit.has(c) && f < 0 ? `, in ${[...lit.get(c)].join(' and ')}` : ''}`);
       b.className = x ? (x.bolted ? 'bolt' : 'mine') : p.walls.includes(c) || f >= 0 ? 'shut' : 'free';

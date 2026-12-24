@@ -6,6 +6,7 @@ import { addDays, dayOf, isDay, msToMidnight, numberOf, today, weekday } from '.
 import { clean, clock, Record, shareText, streaks, summary } from '../docs/js/record.js';
 import { puzzleOf } from '../docs/js/daily.js';
 import { LESSONS, lessonsFor } from '../docs/js/lessons.js';
+import { fromHash, newSeed, toHash } from '../docs/js/practice.js';
 
 const day = '2026-12-06', p = await puzzleOf(day), s0 = p.solutions[0];
 const solveIt = (g) => { for (const c of s0.turned) g.turn(c); for (const [c, x] of s0.placed) g.put(c, x.type, x.slant); };
@@ -67,7 +68,7 @@ test('streaks: missed days, late solves and a day still open', () => {
 test('stats', () => assert.deepEqual(summary({ '2026-12-23': R(true, { ms: 1000 }), '2026-12-24': R(true, { moves: 9, hints: 2, ms: 3000 }) }, '2026-12-24'), { solved: 2, fewest: 1, unaided: 1, median: 1000, now: 2, best: 2 }));
 const memory = (v) => ({ v, getItem() { return this.v ?? null; }, setItem(k, x) { this.v = x; } });
 test('damaged saved data: the sound part is kept', () => {
-  for (const raw of ['', 'null', '[]', '"x"', '{', '{"results":5,"games":null}', '\0']) assert.deepEqual(clean(raw), { results: {}, games: {}, seen: [] }, raw);
+  for (const raw of ['', 'null', '[]', '"x"', '{', '{"results":5,"games":null}', '\0']) assert.deepEqual(clean(raw), { results: {}, games: {}, seen: [], practice: { solved: {}, now: null } }, raw);
   const c = clean(JSON.stringify({ results: { '2026-12-24': R(), '2026-12-23': { moves: 'x' }, nonsense: R() }, games: { '2026-12-22': 7, '2026-12-21': {} }, seen: [1, 'moon'] }));
   assert.deepEqual(Object.keys(c.results), ['2026-12-24']); assert.deepEqual(Object.keys(c.games), ['2026-12-21']); assert.deepEqual(c.seen, ['moon']);
 });
@@ -82,7 +83,7 @@ test('the shared result tells how it went and nothing about the solution', () =>
 });
 test('new pieces come with a lesson, once', async () => {
   const wed = await puzzleOf('2026-12-02'), seen = new Set(['mirror', 'bolted']), ids = (q) => lessonsFor(q, (id) => seen.has(id)).map((l) => l.id);
-  assert.deepEqual(ids(wed), ['half']); assert.deepEqual(ids(p), ['half', 'moon']); seen.add('half'); assert.deepEqual(ids(wed), []); assert.equal(LESSONS.length, 4);
+  assert.deepEqual(ids(wed), ['half']); assert.deepEqual(ids(p), ['half', 'moon']); seen.add('half'); assert.deepEqual(ids(wed), []); assert.equal(LESSONS.length, 5);
 });
 test('two tabs: a stale one never undoes what the other saved', () => {
   const m = memory(), a = new Record(m); a.keep('2026-12-20', { moves: 1, done: false }); const b = new Record(m);
@@ -96,4 +97,15 @@ test('progress is kept for any number of days', () => {
 test('hints: asking twice counts once, and the first ones point at squares in the light', async () => {
   const g = new Game(p); g.hint(); g.hint(); assert.equal(g.hints, 1); g.put(free(g, 0), 'mirror'); g.hint(); assert.equal(g.hints, 2);
   for (const d of ['2026-12-01', '2026-12-04', '2026-12-13']) { const n = new Game(await puzzleOf(d)), h = n.hint(); if (/belongs/.test(h.text)) assert.ok(n.light.steps.some((s) => s.cell === h.cell) || n.p.solutions[0].placed.every(([c]) => !n.light.steps.some((s) => s.cell === c)), d); }
+});
+test('practice is kept apart: one puzzle at a time, counted once, damaged parts dropped', () => {
+  const m = memory(), a = new Record(m), g = { placed: [], turned: [], moves: 1, hints: 0, ms: 5, done: false };
+  a.finish('2026-12-24', R()); a.practise({ level: 'hard', seed: 'abc', code: 'x' }, g); a.practise({ level: 'hard', seed: 'abc', code: 'x' }, { ...g, done: true }); a.practise({ level: 'hard', seed: 'abc', code: 'x' }, { ...g, done: true });
+  const b = new Record(m); assert.equal(b.data.practice.solved.hard, 1); assert.equal(b.data.practice.now.seed, 'abc'); assert.deepEqual(Object.keys(b.data.results), ['2026-12-24']);
+  const c = clean(JSON.stringify({ practice: { solved: { easy: -1, hard: 3, other: 9 }, now: { level: 'x', seed: '../', code: 1 } } })); assert.deepEqual(c.practice, { solved: { hard: 3 }, now: null });
+});
+test('practice addresses', () => {
+  assert.deepEqual(fromHash('practice-hard-k3f9x'), { level: 'hard', seed: 'k3f9x' }); assert.equal(toHash({ level: 'easy', seed: '0a' }), 'practice-easy-0a');
+  for (const x of ['', 'practice-hard-', 'practice-huge-abc', 'practice-hard-ABC', 'practice-hard-a/b', '2026-12-24', 'practice-easy-aaaaaaaaaaaaa']) assert.equal(fromHash(x), null, x);
+  for (let i = 0; i < 50; i++) assert.ok(fromHash(toHash({ level: 'expert', seed: newSeed() })));
 });

@@ -1,7 +1,7 @@
 /** Puzzles as short text, for the file of ready-made puzzles. */
 const nums = (s) => (s ? s.split(',').map(Number) : []);
 const items = (s) => (s ? s.split(',').map((x) => x.split('.').map(Number)) : []);
-const TYPES = ['mirror', 'half'];
+const TYPES = ['mirror', 'half', 'louvre'];
 export const encode = (p) => [
   p.w, p.walls.join(), p.windows.map((w) => [w.cell, w.dir, w.light].join('.')).join(), p.flowers.map((l) => [l.cell, l.light].join('.')).join(),
   p.bolted.map((b) => [b.cell, TYPES.indexOf(b.type), b.slant].join('.')).join(), [p.tray.mirror, p.tray.half].join(), p.moves,

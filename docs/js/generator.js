@@ -46,6 +46,7 @@ function sketch(spec, rnd) {
   for (let i = 0; i < spec.mirrors; i++) parts.push({ type: 'mirror' });
   for (let i = 0; i < spec.halves; i++) parts.push({ type: 'half' });
   for (let i = 0; i < spec.bolted; i++) parts.push({ type: i < spec.boltedHalf ? 'half' : 'mirror', bolted: true, flip: i >= spec.bolted - spec.flips });
+  for (let i = 0; i < (spec.louvres ?? 0); i++) parts.push({ type: 'louvre', bolted: true, flip: i < spec.louvreFlips });
   for (let i = parts.length - 1; i > 0; i--) { const j = int(i + 1); [parts[i], parts[j]] = [parts[j], parts[i]]; }
   const pieces = new Map();
   for (const part of parts) {
@@ -54,7 +55,8 @@ function sketch(spec, rnd) {
       const open = [...new Set(trace(p, pieces).steps.map((s) => s.cell))].filter((c) => !pieces.has(c));
       if (!open.length) return null;
       const cell = open[int(open.length)];
-      pieces.set(cell, { ...part, slant: int(2) });
+      // A louvre is put in so that the light passes it; whether it starts shut is up to `flip`.
+      pieces.set(cell, { ...part, slant: part.type === 'louvre' ? trace(p, pieces).steps.find((s) => s.cell === cell).dir % 2 : int(2) });
       const reached = new Set(trace(p, pieces).steps.map((s) => s.cell));
       ok = [...pieces.keys()].every((c) => reached.has(c));
       if (!ok) pieces.delete(cell);
@@ -91,11 +93,11 @@ export function measure(p, r) {
 }
 
 /** Checks a puzzle against its weekday's plan. Returns its measures, or null when it isn't good enough. */
-export function judge(p, spec) {
-  const want = spec.mirrors + spec.halves + spec.flips;
+export function judge(p, spec, maxEnds = 400000) {
+  const want = spec.mirrors + spec.halves + spec.flips + (spec.louvreFlips ?? 0);
   if (trace(p, board(p)).lit.size > 0) return null;
   let r;
-  try { r = solve(p, want, { maxSolutions: 60, maxEnds: 400000 }); } catch (e) { if (e instanceof RangeError) return null; throw e; }
+  try { r = solve(p, want, { maxSolutions: 60, maxEnds }); } catch (e) { if (e instanceof RangeError) return null; throw e; }
   if (!r || r.moves !== want || r.solutions.length > MAX_SOLUTIONS) return null;
   return { ...measure(p, r), answer: r.solutions };
 }
@@ -108,6 +110,29 @@ export function candidates(day, { keep = 3, good = 10, tries = 6000 } = {}) {
     if (m) found.push({ p: { ...p, moves: m.moves, solutions: m.answer }, m, order: found.length });
   }
   return found.sort((a, b) => Math.abs(a.m.difficulty - spec.goal) - Math.abs(b.m.difficulty - spec.goal) || a.order - b.order).slice(0, keep);
+}
+
+// --- practice: as many puzzles as you like, from a level and a seed ---
+export const LEVELS = [
+  { id: 'easy', name: 'Easy', specs: [WEEK[0], WEEK[1]], range: [22, 36] },
+  { id: 'medium', name: 'Medium', specs: [
+    { size: 7, mirrors: 3, halves: 0, bolted: 1, flips: 0, boltedHalf: 1, louvres: 1, louvreFlips: 1, moon: 0, flowers: 4, walls: [4, 8] },
+    { size: 7, mirrors: 3, halves: 0, bolted: 1, flips: 0, boltedHalf: 0, louvres: 2, louvreFlips: 1, moon: 0, flowers: 3, walls: [3, 7] }], range: [34, 46] },
+  { id: 'hard', name: 'Hard', specs: [
+    { size: 7, mirrors: 3, halves: 1, bolted: 1, flips: 0, boltedHalf: 0, louvres: 2, louvreFlips: 1, moon: 0, flowers: 4, walls: [4, 8] },
+    { size: 7, mirrors: 4, halves: 0, bolted: 1, flips: 0, boltedHalf: 0, louvres: 2, louvreFlips: 1, moon: 1, flowers: 4, walls: [4, 8] }], range: [45, 58] },
+  { id: 'expert', name: 'Expert', specs: [
+    { size: 7, mirrors: 4, halves: 1, bolted: 1, flips: 0, boltedHalf: 0, louvres: 2, louvreFlips: 1, moon: 1, flowers: 5, walls: [5, 8] },
+    { size: 7, mirrors: 3, halves: 1, bolted: 2, flips: 1, boltedHalf: 1, louvres: 1, louvreFlips: 1, moon: 1, flowers: 5, walls: [5, 8] }], range: [58, 80] },
+];
+/** The practice puzzle of a level and a seed: always the same one, so a link can be shared. */
+export function practice(level, seed) {
+  const { specs, range } = LEVELS.find((l) => l.id === level), rnd = random(`slantlight practice 1 ${level} ${seed}`), spec = specs[Math.floor(rnd() * specs.length)];
+  for (let i = 0; i < 40000; i++) {
+    const p = sketch(spec, rnd), m = p && judge(p, spec, 250000);
+    if (m && m.difficulty >= range[0] && m.difficulty <= range[1]) return { ...p, moves: m.moves, solutions: m.answer };
+  }
+  throw new Error('no puzzle found');
 }
 
 /** How alike two puzzles are, 0 to 1, whichever way either is turned or mirrored. */

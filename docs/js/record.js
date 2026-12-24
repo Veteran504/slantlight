@@ -7,12 +7,18 @@ const goodResult = (r) => r && typeof r === 'object' && whole(r.moves) && whole(
 
 /** Keeps every sound part of saved data and drops the rest. */
 export function clean(raw) {
-  const out = { results: {}, games: {}, seen: [] };
+  const out = { results: {}, games: {}, seen: [], practice: { solved: {}, now: null } };
   let d;
   try { d = JSON.parse(raw); } catch { return out; }
   if (!d || typeof d !== 'object') return out;
   for (const [day, r] of Object.entries(d.results ?? {})) if (isDay(day) && goodResult(r)) out.results[day] = { moves: r.moves, ms: r.ms, hints: r.hints, fewest: r.fewest, onTime: r.onTime };
   for (const [day, g] of Object.entries(d.games ?? {})) if (isDay(day) && g && typeof g === 'object') out.games[day] = g;
+  const pr = d.practice;
+  if (pr && typeof pr === 'object') {
+    for (const l of ['easy', 'medium', 'hard', 'expert']) if (whole(pr.solved?.[l])) out.practice.solved[l] = pr.solved[l];
+    const n = pr.now;
+    if (n && typeof n === 'object' && ['easy', 'medium', 'hard', 'expert'].includes(n.level) && /^[a-z0-9]{1,12}$/.test(n.seed) && typeof n.code === 'string' && n.code.length < 2000) out.practice.now = { level: n.level, seed: n.seed, code: n.code, game: n.game, counted: n.counted === true };
+  }
   if (Array.isArray(d.seen)) out.seen = d.seen.filter((s) => typeof s === 'string').slice(0, 20);
   return out;
 }
@@ -29,7 +35,7 @@ export class Record {
     let stored = null;
     try { stored = clean(this.storage.getItem(KEY)); } catch { this.kept = false; }
     // Without storage, or after it was cleared, what this page knows is still the best there is.
-    if (stored) this.data = { results: { ...this.data.results, ...stored.results }, games: { ...this.data.games, ...stored.games }, seen: [...new Set([...this.data.seen, ...stored.seen])] };
+    if (stored) this.data = { results: { ...this.data.results, ...stored.results }, games: { ...this.data.games, ...stored.games }, seen: [...new Set([...this.data.seen, ...stored.seen])], practice: { solved: { ...this.data.practice.solved, ...stored.practice.solved }, now: stored.practice.now ?? this.data.practice.now } };
     fn(this.data);
     try { this.storage.setItem(KEY, JSON.stringify(this.data)); this.kept = true; } catch { this.kept = false; }
   }
@@ -38,6 +44,14 @@ export class Record {
   keep(day, game) { this.#change((d) => { if (game.done || !(d.games[day]?.done && d.results[day])) d.games[day] = game; }); }
   /** Only the first result of a day counts. */
   finish(day, result) { this.#change((d) => { d.results[day] ??= result; }); }
+  /** The practice puzzle on the board. Only the latest one is kept. */
+  practise({ level, seed, code }, game) {
+    this.#change(({ practice: p }) => {
+      const same = p.now?.level === level && p.now.seed === seed, counted = same && p.now.counted;
+      if (game.done && !counted) p.solved[level] = (p.solved[level] ?? 0) + 1;
+      p.now = { level, seed, code, game, counted: counted || game.done };
+    });
+  }
   see(what) { if (!this.data.seen.includes(what)) this.#change((d) => { if (!d.seen.includes(what)) d.seen.push(what); }); }
   saw(what) { return this.data.seen.includes(what); }
 }
@@ -60,9 +74,9 @@ export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Sa
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** The text to share. It says how it went and nothing about where anything goes. */
-export function shareText(day, puzzle, r, streak, url) {
+export function shareText(day, puzzle, r, streak, url, title = `Slantlight ${numberOf(day)}, ${DAYS[weekday(day)]}`) {
   const extra = r.moves - r.fewest;
-  const lines = [`Slantlight ${numberOf(day)}, ${DAYS[weekday(day)]}`, puzzle.flowers.map((f) => (f.light ? '💠' : '🌻')).sort().join(''),
+  const lines = [title, puzzle.flowers.map((f) => (f.light ? '💠' : '🌻')).sort().join(''),
     `${extra <= 0 ? '⭐ ' : ''}${count(r.moves, 'move')}${extra <= 0 ? ', the fewest possible' : ` (fewest ${r.fewest})`}`,
     `⏱️ ${clock(r.ms)}${r.hints ? ` · 💡 ${count(r.hints, 'hint')}` : ''}${r.onTime && streak > 1 ? ` · 🔥 ${streak} days` : ''}`, url];
   return lines.filter(Boolean).join('\n');
