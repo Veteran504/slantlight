@@ -42,6 +42,8 @@ main { --fit: min(100vw - 16px, 100dvh - 296px, 620px); --size: max(min(100vw - 
 #date { font-size: 1.5rem; line-height: 1.75rem; } #number { color: var(--soft); } #today { margin: -10px -8px -10px 0; }
 
 #board { position: relative; width: var(--size); user-select: none; -webkit-user-select: none; }
+/* The empty glasshouse stands there from the start, so nothing jumps when the puzzle arrives. */
+#board { aspect-ratio: 1; } #board:empty { border: 14px solid var(--paint); border-radius: 6px; background: var(--floor); }
 #board > svg { display: block; width: 100%; filter: drop-shadow(0 6px 10px #14302a24); }
 .cells { position: absolute; inset: var(--edge); display: grid; grid-template-rows: repeat(var(--n), 1fr); }
 .cells > div { display: grid; grid-template-columns: repeat(var(--n), 1fr); }
@@ -82,7 +84,7 @@ path.new { stroke-dasharray: 1 1; stroke-linecap: butt; animation: run 24ms line
 .side { display: grid; gap: 8px; align-content: start; }
 .line { display: flex; justify-content: space-between; gap: 16px; padding: 0 4px; min-height: 44px; line-height: 1.375rem; }
 #say { text-wrap: pretty; } #moves { color: var(--soft); white-space: nowrap; }
-#tray { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--bench); }
+#tray { display: flex; gap: 4px; min-height: 78px; padding: 4px; border-radius: 10px; background: var(--bench); }
 .slot { flex: 1 1 auto; display: grid; justify-items: start; padding: 4px 8px 6px; line-height: 1.25rem; touch-action: none; border-radius: 6px; } .slot:disabled { opacity: 1; }
 .slot .lie { display: flex; gap: 4px; } .slot svg { width: 40px; height: 40px; border-radius: 4px; background: var(--place); }
 .gone { stroke: var(--ink); stroke-opacity: .28; stroke-width: 1.5; stroke-dasharray: 3 4; }

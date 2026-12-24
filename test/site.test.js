@@ -24,3 +24,8 @@ test('text can be read everywhere, also where a band of light runs behind it', (
   assert.deepEqual(sets[1], sets[2], 'dusk is the same before and after the script runs');
   for (const [i, c] of sets.entries()) for (const text of ['ink', 'soft']) for (const on of ['page', 'shaft', 'leaving', 'moonshaft', 'sheet']) assert.ok(ratio(c[text], c[on]) >= 4.5, `${i ? 'dusk' : 'day'}: ${text} on ${on} is ${ratio(c[text], c[on]).toFixed(2)}`);
 });
+test('every module the page needs is fetched at once, not one after another', () => {
+  const need = new Set(), walk = (f) => { if (need.has(f)) return; need.add(f); for (const [, g] of read(`js/${f}`).matchAll(/^import [^;]*?from '\.\/([\w-]+\.js)'/gm)) walk(g); };
+  walk('app.js'); need.delete('app.js');
+  assert.deepEqual([...read('index.html').matchAll(/modulepreload" href="js\/([\w-]+\.js)"/g)].map((m) => m[1]).sort(), [...need].sort());
+});
