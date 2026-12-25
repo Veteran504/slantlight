@@ -207,6 +207,7 @@ const jobs = {
     const look = async (n) => { await page.waitForTimeout(350); await page.evaluate(axe); for (const v of await page.evaluate(async () => (await window.axe.run()).violations.map((x) => `${x.id} at ${x.nodes[0].target}`))) problems.push(`access ${n}: ${v}`); };
     await look('lesson'); await page.click('#lesson-skip'); await look('board'); await play(t, await puzzleOf(latest(6))); await page.waitForSelector('#result[open]'); await look('result'); await page.click('#result [data-close]');
     for (const d of ['archive', 'stats', 'help', 'practice']) { if (d === 'stats') await page.click('#archive-open'); await page.click(`#${d}-open`); await look(d); await page.click(`#${d} [data-close]`); }
+    await page.evaluate(() => { location.hash = 'take=AQ'; }); await page.waitForSelector('#add[open]'); await look('damaged link');
   },
   /** Reading aloud, keyboard focus, a wrong start in a lesson, large text, and a dark device before the puzzles have loaded. */
   async care() {

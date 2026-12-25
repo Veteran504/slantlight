@@ -26,6 +26,8 @@ await Promise.all([[360, 640], [768, 1024], [1280, 800]].map(async ([width, heig
         log.push('solve'); const h = new URL(page.url()).hash.slice(1), g = fromHash(h), p = g ? practice(g.level, g.seed) : await puzzleOf(h || today()), a = p.solutions[rnd(p.solutions.length)];
         await page.keyboard.press('r'); for (const c of await page.evaluate(() => [...document.querySelectorAll('.cells .bolt')].map((b) => Number(b.dataset.cell)))) { const b = p.bolted.find((x) => x.cell === c), now = await page.locator(`[data-cell="${c}"]`).getAttribute('aria-label'), is = b.type === 'louvre' ? (/up and down/.test(now) ? 1 : 0) : /leaning left/.test(now) ? 1 : 0; if (is !== (a.turned.includes(c) ? 1 - b.slant : b.slant)) await page.click(`[data-cell="${c}"]`, { timeout: 400 }); }
         for (const [c, x] of a.placed) { await page.click(`#tray [data-type=${x.type}]`, { timeout: 400 }); await page.click(`[data-cell="${c}"]`, { timeout: 400 }); if (x.slant) await page.click(`[data-cell="${c}"]`, { timeout: 400 }); }
+        // a practice puzzle that was asked for before may have arrived in the meantime
+        if (new URL(page.url()).hash.slice(1) !== h) continue;
         if (await page.locator('#hint').isVisible()) wrong(`the solution did not solve ${h || 'today'}`); else solved++; if (rnd(2)) await page.waitForTimeout(1800); continue;
       }
       if (r < 9) { const c = page.locator('.cells button'), i = rnd(await c.count()); log.push(`square ${i}`); await c.nth(i).click({ timeout: 250 }); }
