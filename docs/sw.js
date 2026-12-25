@@ -1,5 +1,5 @@
 // Written by tools/stamp.js. Keeps the whole game on the device, so it opens without a connection.
-const VERSION = 'slantlight-f396e5d3da94';
+const VERSION = 'slantlight-448b451bd888';
 // Asked for by version, so that a server in the middle of an update can't hand out an old file as a new one.
 const FILES = ["./","css/style.css","font/LICENSE.txt","font/ysabeau.woff2","icon-192.png","icon-512.png","icon-round.png","icon.svg","index.html","js/app.js","js/codec.js","js/daily.js","js/dates.js","js/flowers.js","js/game.js","js/generator.js","js/lessons.js","js/maker.js","js/practice.js","js/puzzles.js","js/record.js","js/rules.js","js/solver.js","js/view.js","manifest.webmanifest"];
 addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f + '?' + VERSION, { cache: 'reload' })))).then(() => skipWaiting())));
