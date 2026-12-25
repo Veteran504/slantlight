@@ -99,6 +99,7 @@ const jobs = {
     for (const c of s.turned) { await go(c); await k('Enter'); }
     for (const [c, x] of s.placed) { await go(c); await k(String(types.indexOf(x.type) + 1)); await k('Space'); if (x.slant) await k('Space'); await t.shot('middle'); }
     await page.waitForSelector('#result[open]'); await page.waitForTimeout(300); await t.shot('result');
+    await k('Escape'); await page.focus('#archive-open'); await k('Enter'); for (let i = 0; i < 6 && !(await page.evaluate(() => document.activeElement.dataset.day)); i++) await k('Tab'); const now = () => page.evaluate(() => document.activeElement.dataset.day); check(await now() === d, `1440: Tab lands on ${await now()} in Past days`); await k('ArrowLeft'); check(await now() === addDays(d, -1), '1440: arrow keys in Past days'); await k('ArrowRight'); for (let i = 0; i < 9; i++) await k('ArrowDown'); check(await now() === today(), `1440: past the last day: ${await now()}`); for (let i = 0; i < 40; i++) await k('PageUp'); check((await now()) >= '2026-12-01' && (await now()).startsWith('2026-12'), `1440: before the first day: ${await now()}`); await k('Tab'); check(await page.evaluate(() => document.activeElement.matches('[data-close]')), '1440: Tab does not leave the month'); await k('Escape'); await page.click('#result-open');
     check(/fewest possible is/.test(await page.textContent('#result-text')), '1440: extra moves were not counted'); await k('Escape'); check(!(await page.locator('#result').isVisible()), '1440: Escape does not close');
   },
   async drag() {

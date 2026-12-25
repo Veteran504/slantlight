@@ -314,7 +314,24 @@ function drawMonth() {
     const state = r ? (r.moves <= r.fewest ? 'best' : 'solved') : begun ? 'begun' : '';
     return `<button type="button" data-day="${d}" class="${state}${d === day ? ' here' : ''}" ${out ? 'disabled' : ''} aria-label="${nice(d)}${out ? '' : r ? `, solved in ${r.moves} moves${r.moves <= r.fewest ? ', the fewest possible' : ''}` : begun ? ', begun' : ', not played'}">${r || begun ? `<svg viewBox="-27 -27 54 54" fill="none" aria-hidden="true">${flowerArt(weekday(d) > 4 ? 1 : 0, Boolean(r), d, false)}</svg>` : ''}<span>${i + 1}${state === 'best' ? `<svg viewBox="-28 -28 56 56" aria-hidden="true">${STAR}</svg>` : ''}</span></button>`;
   }).join('');
+  focusDay(day ?? today(), false);
 }
+/** One Tab stop for the whole month; arrow keys go from day to day, Page Up and Page Down from month to month. */
+function focusDay(d, focus = true) {
+  const all = [...$('days').querySelectorAll('button:not(:disabled)')], at = all.find((b) => b.dataset.day === d) ?? all.at(-1);
+  for (const b of $('days').querySelectorAll('button')) b.tabIndex = b === at ? 0 : -1;
+  if (focus) at?.focus();
+}
+$('days').addEventListener('keydown', (e) => {
+  const d = e.target.dataset.day, n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, PageUp: -28, PageDown: 28 }[e.key];
+  if (!d || !n) return;
+  e.preventDefault();
+  let to = addDays(d, n);
+  if (Math.abs(n) === 28) { const m = e.key === 'PageUp' ? addDays(`${month}-01`, -1) : addDays(`${month}-28`, 5); to = `${m.slice(0, 7)}-${d.slice(8)}`; if (!isDay(to)) to = addDays(`${addDays(`${m.slice(0, 7)}-28`, 5).slice(0, 7)}-01`, -1); }
+  to = to < FIRST_DAY ? FIRST_DAY : to > today() ? today() : to;
+  if (to.slice(0, 7) !== month) { month = to.slice(0, 7); drawMonth(); }
+  focusDay(to);
+});
 $('month-back').onclick = () => { month = addDays(`${month}-01`, -1).slice(0, 7); drawMonth(); };
 $('month-on').onclick = () => { month = addDays(`${month}-28`, 5).slice(0, 7); drawMonth(); };
 $('archive-open').onclick = () => { month = (day ?? today()).slice(0, 7); drawMonth(); show('archive'); };
