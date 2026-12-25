@@ -11,8 +11,9 @@ export function worker() {
   for (const f of files) hash.update(f).update(/\.(png|woff2)$/.test(f) ? fs.readFileSync(docs + f) : fs.readFileSync(docs + f, 'utf8').replace(/\r\n/g, '\n'));
   return `// Written by tools/stamp.js. Keeps the whole game on the device, so it opens without a connection.
 const VERSION = 'slantlight-${hash.digest('hex').slice(0, 12)}';
+// Asked for by version, so that a server in the middle of an update can't hand out an old file as a new one.
 const FILES = ${JSON.stringify(['./', ...files])};
-addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())));
+addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f + '?' + VERSION, { cache: 'reload' })))).then(() => skipWaiting())));
 addEventListener('activate', (e) => e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('slantlight-') && k !== VERSION).map((k) => caches.delete(k)))).then(() => clients.claim())));
 addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);

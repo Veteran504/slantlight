@@ -65,7 +65,8 @@
   <p id="copied" role="status"></p><textarea id="plain" hidden readonly rows="5" aria-label="Your result"></textarea>
   <div class="foot"><p id="next" class="soft"></p><button type="button" data-close class="quiet">Close</button></div>
 </dialog>
-<dialog id="stats" aria-labelledby="stats-title"><h2 id="stats-title" tabindex="-1" autofocus>Your stats</h2><dl id="stats-list"></dl><div class="foot"><p id="stats-note" class="soft"></p><button type="button" data-close class="quiet">Close</button></div></dialog>
+<dialog id="stats" aria-labelledby="stats-title"><h2 id="stats-title" tabindex="-1" autofocus>Your stats</h2><dl id="stats-list"></dl><button type="button" id="take" class="quiet" hidden>Take them to another device</button><p id="taken" role="status"></p><textarea id="take-link" hidden readonly rows="3" aria-label="Link with your progress"></textarea><div class="foot"><p id="stats-note" class="soft"></p><button type="button" data-close class="quiet">Close</button></div></dialog>
+<dialog id="add" aria-labelledby="add-title"><h2 id="add-title" tabindex="-1" autofocus></h2><p id="add-text"></p><div class="acts"><button type="button" id="add-yes" class="main">Add</button><button type="button" id="add-no" data-close class="quiet">Not now</button></div></dialog>
 <dialog id="archive" aria-labelledby="archive-title"><div class="head"><h2 id="archive-title" tabindex="-1" autofocus>Past days</h2><button type="button" id="stats-open" class="quiet">Your stats</button></div>
   <div class="month"><p id="month" aria-live="polite"></p>
   <button type="button" id="month-back" aria-label="Earlier month"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M11 3.500 5.500 9 11 14.500"/></svg></button><button type="button" id="month-on" aria-label="Later month"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M7 3.500 12.500 9 7 14.500"/></svg></button></div>
@@ -83,7 +84,7 @@
     <li><svg viewBox="-30 -30 60 60" fill="none" aria-hidden="true" data-art="flower 1"></svg><span>Pointed flowers in diamond beds open for moonlight, round ones for sunlight.</span></li>
     <li><svg viewBox="-30 -30 60 60" fill="none" aria-hidden="true" data-art="louvre bolted"></svg><span>Louvres, in practice puzzles, let light through along their slats only.</span></li>
   </ul>
-  <p>Putting down, moving or turning a piece is one move. Turning a piece you just put down is free, and so is taking one back. Undone moves still count. You can play a solved puzzle again, but the first result is the one that is kept.</p>
+  <p>Putting down, moving or turning a piece is one move. The piece you touched last stays free: turn it or put it elsewhere as often as you like. Taking a piece back is free too. Undone moves still count. You can play a solved puzzle again, but the first result is the one that is kept.</p>
   <p>Puzzles get harder from Monday to Sunday. A new one comes at midnight, your time.</p>
   <h3>Lessons</h3><div id="lessons"></div>
   <div id="keys"><h3>Keyboard</h3><p>Arrow keys move, <kbd>Space</kbd> puts down or turns, <kbd>Delete</kbd> takes back, <kbd>1</kbd> and <kbd>2</kbd> pick a piece, <kbd>U</kbd> undoes, <kbd>R</kbd> clears, <kbd>H</kbd> gives a hint. In Past days the arrow keys go from day to day, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> from month to month.</p></div>

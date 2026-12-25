@@ -10,9 +10,9 @@ A daily puzzle of light and mirrors. It is day outside and shade inside the glas
 - About two to five minutes. Monday is gentle, Sunday is not.
 - Half-mirrors, which split the light, join on Wednesday. Moonlight, which opens its own flowers, joins at the weekend. Each comes with a short lesson you play.
 - Play by touch, mouse or keyboard. Sun and moon differ in shape and pattern, not only in colour.
-- A different flower grows every day, and none repeats within a month. Solve the puzzle and it joins your page of past days.
+- A different flower grows every day. Solve the puzzle and it joins your page of past days, where none repeats within a month.
 - Practice as much as you like: four levels, a new puzzle at every tap, and a louvre that lets light through along its slats only. Each practice puzzle has its own address to share, and none counts for your streak.
-- Past days, streaks and statistics are kept on your device and nowhere else.
+- Past days, streaks and statistics are kept on your device and nowhere else. A link under "Your stats" takes them to another device.
 
 ## How puzzles are made
 
@@ -26,6 +26,10 @@ Each puzzle comes from its date and nothing else. The date seeds a random genera
 The puzzles up to January 2031 are made ahead and stored in [`docs/js/puzzles.js`](docs/js/puzzles.js), so a published puzzle never changes, not even if the generator does. `npm run make` adds later days. Should nobody do that, the browser makes them itself after that date, slowly (several seconds) and without step 4.
 
 Practice puzzles are made on your device when you ask for them, by the same generator and solver, from a level and a few random letters. The letters are in the address, so the same address gives the same puzzle to everyone.
+
+## Your results
+
+They stay in your browser's storage. Clearing the browser's data deletes them, and Safari does so by itself when you haven't opened the page for a week of browsing, unless it is on your home screen. "Take them to another device" in "Your stats" makes a link that holds everything: open it on another device, or keep it as a backup. The part after `#` is not sent to any server. A streak counts days solved on their own date, by your own clock.
 
 ## Run it and test it
 
@@ -43,11 +47,13 @@ The play test has only been run in Edge on Windows, at phone, tablet and desktop
 
 | File in `docs/js` | Holds |
 |---|---|
-| `rules.js` | the board and where light goes |
+| `rules.js`, `codec.js` | the board and where light goes; a puzzle as a line of text |
 | `solver.js` | the complete search |
 | `generator.js` | puzzles from dates, and the plan for each weekday |
 | `practice.js`, `maker.js` | practice puzzles, made in the background |
-| `game.js`, `record.js` | moves, undo, hints; results and streaks |
+| `daily.js`, `dates.js` | the puzzle of a day, and days without time zones |
+| `game.js`, `record.js` | moves, undo, hints; results, streaks and the link to another device |
+| `lessons.js` | the short lessons |
 | `flowers.js` | the flower variety of each day |
 | `view.js`, `app.js` | drawing and input |
 

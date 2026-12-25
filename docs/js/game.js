@@ -10,6 +10,8 @@ export class Game {
     this.fresh = null;
     /** The piece whose turn cost the last move: taking it back right after gives that move back, since taking back is free. */
     this.paid = null;
+    /** The kind of piece just taken back while it was still fresh: putting it down elsewhere is still the same move, as it is when dragged. */
+    this.hand = null;
     if (saved) this.restore(saved);
   }
   get left() {
@@ -20,20 +22,21 @@ export class Game {
   get pieces() { return board(this.p, this.placed, this.turned); }
   get light() { return trace(this.p, this.pieces); }
 
-  #remember() { this.past.push({ placed: [...this.placed], turned: [...this.turned], fresh: this.fresh }); if (this.past.length > 300) this.past.shift(); }
+  #remember() { this.past.push({ placed: [...this.placed], turned: [...this.turned], fresh: this.fresh, hand: this.hand }); if (this.past.length > 300) this.past.shift(); }
+  #layout() { return JSON.stringify([[...this.placed], [...this.turned]]); }
   #did() { if (this.light.solved) this.done = true; return true; }
 
   put(cell, type, slant = 0) {
     if (this.done || !isOpen(this.p, cell) || this.placed.has(cell) || !(this.left[type] > 0)) return false;
     this.#remember();
-    this.placed.set(cell, { type, slant }); this.moves++; this.fresh = cell; this.paid = null;
+    this.placed.set(cell, { type, slant }); if (this.hand !== type) this.moves++; this.fresh = cell; this.paid = null; this.hand = null;
     return this.#did();
   }
   turn(cell) {
     if (this.done) return false;
     const mine = this.placed.get(cell), bolted = this.p.bolted.some((b) => b.cell === cell);
     if (!mine && !bolted) return false;
-    this.#remember();
+    this.#remember(); this.hand = null;
     if (this.fresh !== cell) { this.moves++; this.fresh = cell; this.paid = mine ? cell : null; }
     if (mine) this.placed.set(cell, { ...mine, slant: 1 - mine.slant });
     else if (!this.turned.delete(cell)) this.turned.add(cell);
@@ -42,6 +45,7 @@ export class Game {
   lift(cell) {
     if (this.done || !this.placed.has(cell)) return false;
     this.#remember();
+    this.hand = this.fresh === cell && this.paid !== cell ? this.placed.get(cell).type : null;
     this.placed.delete(cell);
     if (this.paid === cell) { this.moves--; this.past.at(-1).refund = true; }
     this.fresh = null; this.paid = null;
@@ -53,13 +57,13 @@ export class Game {
     this.#remember();
     this.placed.delete(from); this.placed.set(to, x);
     if (this.fresh !== from) this.moves++;
-    this.fresh = to; this.paid = null;
+    this.fresh = to; this.paid = null; this.hand = null;
     return this.#did();
   }
   undo() {
     const b = this.past.pop();
     if (this.done || !b) return false;
-    this.placed = new Map(b.placed); this.turned = new Set(b.turned); this.fresh = b.fresh; this.paid = null;
+    this.placed = new Map(b.placed); this.turned = new Set(b.turned); this.fresh = b.fresh; this.hand = b.hand; this.paid = null;
     if (b.refund) this.moves++; // the turn is back, and so is its price
     return true;
   }
@@ -67,7 +71,7 @@ export class Game {
   reset() {
     if (this.done || (!this.placed.size && !this.turned.size)) return false;
     this.#remember();
-    this.placed.clear(); this.turned.clear(); this.fresh = null;
+    this.placed.clear(); this.turned.clear(); this.fresh = null; this.hand = null;
     return true;
   }
   /** Points at one square without saying which way a piece goes: {cell, text}. Uses the shortest solution closest to the board. */
@@ -89,11 +93,11 @@ export class Game {
     const order = [...new Set([...this.light.steps.map((x) => x.cell), ...this.placed.keys(), ...want.keys(), ...s.turned, ...this.turned])];
     const cell = order.find((c) => wrong(c)), h = cell === undefined ? null : { cell, text: wrong(cell) };
     // Asking again without changing anything gets the same answer for free.
-    const now = JSON.stringify([[...this.placed], [...this.turned]]);
+    const now = this.#layout();
     if (h && this.hinted !== now) { this.hints++; this.hinted = now; }
     return h;
   }
-  save() { return { placed: [...this.placed].map(([c, x]) => [c, x.type, x.slant]), turned: [...this.turned], moves: this.moves, hints: this.hints, ms: Math.round(this.ms), done: this.done }; }
+  save() { return { placed: [...this.placed].map(([c, x]) => [c, x.type, x.slant]), turned: [...this.turned], moves: this.moves, hints: this.hints, ms: Math.round(this.ms), done: this.done, fresh: this.fresh, paid: this.paid, hand: this.hand, hinted: this.hinted === this.#layout() }; }
   /** Takes over a saved game only if all of it makes sense for this puzzle. */
   restore(s) {
     const count = (n) => Number.isInteger(n) && n >= 0 && n < 1e9;
@@ -106,6 +110,11 @@ export class Game {
     if (!s.turned.every((c) => this.p.bolted.some((b) => b.cell === c))) return false;
     this.placed = placed; this.turned = new Set(s.turned); this.moves = s.moves; this.hints = s.hints; this.ms = s.ms;
     this.done = this.light.solved;
+    // What was still free stays free after the page was reloaded.
+    this.fresh = placed.has(s.fresh) || this.p.bolted.some((b) => b.cell === s.fresh) ? s.fresh : null;
+    this.paid = this.fresh !== null && placed.has(s.paid) && s.paid === s.fresh ? s.paid : null;
+    this.hand = this.fresh === null && Object.hasOwn(this.p.tray, s.hand ?? '') ? s.hand : null;
+    if (s.hinted === true) this.hinted = this.#layout();
     return true;
   }
 }

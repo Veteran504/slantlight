@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { Game } from '../docs/js/game.js';
 import { addDays, dayOf, isDay, msToMidnight, numberOf, today, weekday } from '../docs/js/dates.js';
-import { clean, clock, Record, shareText, streaks, summary } from '../docs/js/record.js';
+import { clean, clock, layout, pack, Record, shareText, streaks, summary, unpack } from '../docs/js/record.js';
 import { puzzleOf } from '../docs/js/daily.js';
 import { LESSONS, lessonsFor } from '../docs/js/lessons.js';
 import { fromHash, newSeed, toHash } from '../docs/js/practice.js';
@@ -69,7 +69,7 @@ test('streaks: missed days, late solves and a day still open', () => {
 test('stats', () => assert.deepEqual(summary({ '2026-12-23': R(true, { ms: 1000 }), '2026-12-24': R(true, { moves: 9, hints: 2, ms: 3000 }) }, '2026-12-24'), { solved: 2, fewest: 1, unaided: 1, median: 1000, now: 2, best: 2 }));
 const memory = (v) => ({ v, getItem() { return this.v ?? null; }, setItem(k, x) { this.v = x; } });
 test('damaged saved data: the sound part is kept', () => {
-  for (const raw of ['', 'null', '[]', '"x"', '{', '{"results":5,"games":null}', '\0']) assert.deepEqual(clean(raw), { results: {}, games: {}, seen: [], practice: { solved: {}, now: null } }, raw);
+  for (const raw of ['', 'null', '[]', '"x"', '{', '{"results":5,"games":null}', '\0']) assert.deepEqual(clean(raw), { results: {}, games: {}, seen: [], practice: { solved: {}, done: [], now: null } }, raw);
   const c = clean(JSON.stringify({ results: { '2026-12-24': R(), '2026-12-23': { moves: 'x' }, nonsense: R() }, games: { '2026-12-22': 7, '2026-12-21': {} }, seen: [1, 'moon'] }));
   assert.deepEqual(Object.keys(c.results), ['2026-12-24']); assert.deepEqual(Object.keys(c.games), ['2026-12-21']); assert.deepEqual(c.seen, ['moon']);
 });
@@ -101,11 +101,11 @@ test('hints: asking twice counts once, and the first ones point at squares in th
 });
 test('practice is kept apart: counted once, an open puzzle is never pushed out by a solved one, damaged parts dropped', () => {
   const m = memory(), a = new Record(m), g = { placed: [], turned: [], moves: 1, hints: 0, ms: 5, done: false }, A = { level: 'easy', seed: 'aaa', code: 'x' }, B = { level: 'easy', seed: 'bbb', code: 'y' };
-  a.finish('2026-12-24', R()); a.practise(A, g); a.solvedPractice('easy'); a.practise(A, { ...g, done: true });
+  a.finish('2026-12-24', R()); a.practise(A, g); a.solvedPractice(A); a.solvedPractice(A); a.practise(A, { ...g, done: true });
   const b = new Record(m); b.practise(B, g); a.practise(A, { ...g, done: true }); a.practise(A, { ...g, done: true });
   const c = new Record(m); assert.equal(c.data.practice.solved.easy, 1); assert.equal(c.data.practice.now.seed, 'bbb'); assert.deepEqual(Object.keys(c.data.results), ['2026-12-24']);
   b.practise(B, { ...g, done: true }); b.practise(A, g); assert.equal(new Record(m).data.practice.now.seed, 'aaa');
-  const d = clean(JSON.stringify({ practice: { solved: { easy: -1, hard: 3, other: 9 }, now: { level: 'x', seed: '../', code: 1 } } })); assert.deepEqual(d.practice, { solved: { hard: 3 }, now: null });
+  const d = clean(JSON.stringify({ practice: { solved: { easy: -1, hard: 3, other: 9 }, now: { level: 'x', seed: '../', code: 1 } } })); assert.deepEqual(d.practice, { solved: { hard: 3 }, done: [], now: null });
 });
 test('a first hint always points into the light, also when a louvre is shut', () => {
   for (const level of ['easy', 'medium', 'hard']) for (let i = 0; i < 25; i++) { const n = new Game(practice(level, `h${i}`)), h = n.hint(), lit = new Set(n.light.steps.map((x) => x.cell)); assert.ok(lit.has(h.cell), `${level} h${i}: ${h.text}`); }
@@ -141,4 +141,37 @@ test('a hint never calls a right piece wrong: every part of every solution of ev
     const g = new Game(q); parts.forEach(([c, x], i) => { if (m & (1 << i)) { if (x) g.placed.set(c, x); else g.turned.add(c); } }); if (g.light.solved) continue;
     const h = g.hint(); assert.ok(!parts.some(([c], i) => c === h.cell && m & (1 << i)), `${dayOf(n + 1)}: "${h.text}" at ${h.cell}`);
   } } }
+});
+
+test('moving a piece costs the same by keyboard (take back, put down) as by dragging', () => {
+  const a = free(new Game(p), 0), b = free(new Game(p), 1), c = free(new Game(p), 2), both = (...steps) => steps.map((f) => { const g = new Game(p); f(g); return g.moves; });
+  assert.deepEqual(both((g) => { g.put(a, 'mirror'); g.carry(a, b); g.carry(b, c); }, (g) => { g.put(a, 'mirror'); g.lift(a); g.put(b, 'mirror'); g.lift(b); g.put(c, 'mirror'); }), [1, 1]);
+  assert.deepEqual(both((g) => { g.put(a, 'mirror'); g.put(b, 'mirror'); g.carry(a, c); }, (g) => { g.put(a, 'mirror'); g.put(b, 'mirror'); g.lift(a); g.put(c, 'mirror'); }), [3, 3]);
+  assert.deepEqual(both((g) => { g.put(a, 'mirror'); g.put(b, 'mirror'); g.turn(a); g.carry(a, c); }, (g) => { g.put(a, 'mirror'); g.put(b, 'mirror'); g.turn(a); g.lift(a); g.put(c, 'mirror'); }), [3, 3]);
+  const g = new Game(p); g.put(a, 'mirror'); g.lift(a); g.undo(); assert.ok(g.placed.has(a)); g.turn(a); assert.equal(g.moves, 1); g.lift(a); g.turn(p.bolted[0].cell); g.put(b, 'mirror'); assert.equal(g.moves, 3, 'something else came between');
+});
+test('a reload in the middle of a move, or after a hint, costs nothing', () => {
+  const again = (g) => new Game(p, JSON.parse(JSON.stringify(g.save()))), a = free(new Game(p), 0);
+  let g = new Game(p); g.put(a, 'mirror'); g = again(g); g.turn(a); assert.equal(g.moves, 1); g.lift(a); g = again(g); g.put(free(g, 1), 'mirror'); assert.equal(g.moves, 1);
+  const h = g.hint(); g = again(g); assert.deepEqual(g.hint(), h); assert.equal(g.hints, 1);
+  g = new Game(p); g.put(a, 'mirror'); g.put(free(g, 1), 'mirror'); g.turn(a); g = again(g); g.lift(a); assert.equal(g.moves, 2, 'the turn is given back');
+  for (const odd of [{ fresh: 'x' }, { fresh: p.walls[0], paid: 3 }, { hand: 'constructor' }, { hand: {} }, { hinted: 'yes' }]) { const o = new Game(p, { ...g.save(), fresh: null, paid: null, hand: null, hinted: false, ...odd }); assert.deepEqual([o.fresh, o.paid, o.hand, o.hinted], [null, null, null, undefined], JSON.stringify(odd)); }
+});
+test('a tab that was only looked at never writes over another one', () => {
+  const m = memory(), g = (moves, ms) => ({ placed: Array(moves).fill([1, 'mirror', 0]), turned: [], moves, hints: 0, ms, done: false }), a = new Record(m), b = new Record(m), A = { level: 'easy', seed: 'aaa', code: 'x' };
+  b.keep(day, g(1, 10)); a.keep(day, g(4, 90)); b.keep(day, g(1, 5000), true); assert.deepEqual(new Record(m).game(day), g(4, 90));
+  a.keep(day, g(4, 200), true); assert.equal(new Record(m).game(day).ms, 200, 'time alone is kept'); b.read(); assert.equal(b.game(day).moves, 4);
+  a.practise(A, g(3, 10)); b.practise(A, g(1, 99), true); assert.equal(new Record(m).data.practice.now.game.moves, 3); b.practise(A, g(3, 99), true); assert.equal(new Record(m).data.practice.now.game.ms, 99);
+  assert.equal(layout(g(1, 1)), layout(g(1, 2))); assert.notEqual(layout(g(1, 1)), layout(g(2, 1)));
+});
+test('progress travels in a link: exact, short, checked, and never worse than what is there', () => {
+  const m = memory(), a = new Record(m); for (let i = 1; i <= 365; i++) if (i % 9) a.finish(dayOf(i), R(i % 5 > 0, { moves: 4 + (i % 13), ms: i * 7000, hints: i % 4, fewest: 4 }));
+  for (let i = 0; i < 200; i++) a.solvedPractice({ level: 'hard', seed: `s${i}` }); a.see('moon'); a.see('mirror');
+  const text = pack(a.data), back = unpack(text); assert.match(text, /^[\w-]+$/); assert.ok(text.length < 3000, `${text.length}`);
+  assert.deepEqual(back.results, a.data.results); assert.deepEqual(back.solved, { easy: 0, medium: 0, hard: 200, expert: 0 }); assert.deepEqual(back.seen, ['mirror', 'moon']);
+  const b = new Record(memory()); b.finish(dayOf(5), R(true, { moves: 77 })); b.finish(dayOf(6), R(false, { moves: 78 })); b.finish(dayOf(10), R(false)); b.solvedPractice({ level: 'easy', seed: 'q' }); b.add(back); b.add(back);
+  assert.equal(b.data.results[dayOf(5)].moves, 77); assert.equal(b.data.results[dayOf(6)].onTime, true); assert.equal(Object.keys(b.data.results).length, Object.keys(a.data.results).length); assert.deepEqual(b.data.practice.solved, { easy: 1, hard: 200 }); assert.ok(b.saw('moon'));
+  for (const bad of ['', 'AQ', '!!', text.slice(0, -1), text.slice(0, 900), text.slice(4), `${text}AAAA`, text.replace(/.$/, (c) => (c === 'A' ? 'Q' : 'A')), 'A'.repeat(5000)]) assert.equal(unpack(bad), null, bad.slice(0, 20));
+  assert.deepEqual(unpack(pack(new Record(memory()).data)).results, {});
+  let s = 5; const rnd = (n) => (s = (s * 48271) % 2147483647) % n; for (let i = 0; i < 3000; i++) { const t = [...text.slice(0, 40 + rnd(80))]; t[rnd(t.length)] = 'AZaz09-_'[rnd(8)]; const u = unpack(t.join('')); if (u) for (const d of Object.keys(u.results)) assert.ok(isDay(d)); }
 });

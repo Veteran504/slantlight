@@ -1,4 +1,4 @@
-/** Plays the real page in Microsoft Edge. Usage: node tools/playtest.js [address] [--shots folder]
+/** Plays the real page in Microsoft Edge. Usage: node tools/playtest.js [address] [--shots folder] [--only job]
  *  Without an address it serves docs/ itself. Needs "npm install" and Edge. */
 import fs from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -9,7 +9,7 @@ import { practice } from '../docs/js/generator.js';
 import { fromHash } from '../docs/js/practice.js';
 import { addDays, today, weekday } from '../docs/js/dates.js';
 
-const args = process.argv.slice(2), at = args.indexOf('--shots'), shots = at >= 0 ? args.splice(at, 2)[1] : 'shots';
+const args = process.argv.slice(2), option = (name) => { const at = args.indexOf(name); return at >= 0 ? args.splice(at, 2)[1] : undefined; }, shots = option('--shots') ?? 'shots', only = option('--only');
 fs.mkdirSync(shots, { recursive: true });
 const server = args[0] ? null : await serve(), url = args[0] ?? `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch({ channel: 'msedge' });
@@ -117,6 +117,35 @@ const jobs = {
     check(await t.page.evaluate(() => document.fonts.check('16px Ysabeau')), 'offline: font missing');
     await t.press(t.page.locator('#result [data-close]')); await t.press(t.page.locator('#practice-open')); await t.press(t.page.locator('[data-level=expert]')); await t.page.waitForFunction(() => location.hash.startsWith('#practice-expert')); const a = fromHash(new URL(t.page.url()).hash.slice(1)), q = practice(a.level, a.seed); await play(t, q); await won(t, q, 'offline practice');
   },
+  /** Two tabs with the same puzzle: the newer game wins, whichever tab is closed last. */
+  async tabs() {
+    const t = await open('tabs', { width: 1000, height: 800 }), d = today(), p = await puzzleOf(d), [[c0], [c1]] = p.solutions[0].placed, moves = (x) => x.textContent('#moves');
+    await t.press(t.cell(c0));
+    const b = await t.context.newPage(); await b.goto(url); await b.waitForSelector('.cells .mine'); check((await moves(b)) === '1 move', `tabs: the second tab starts with ${await moves(b)}`);
+    await b.click(`[data-cell="${c1}"]`); await t.page.waitForFunction(() => document.getElementById('moves').textContent === '2 moves', null, { timeout: 5000 }).catch(() => problems.push('tabs: the first tab does not follow'));
+    await t.page.close(); await b.reload(); await b.waitForSelector('.cells .mine'); check((await moves(b)) === '2 moves', `tabs: ${await moves(b)} after the first tab was closed`);
+    const c = await t.context.newPage(); await c.goto(url); await c.waitForSelector('.cells .mine'); await b.click('#reset'); await play({ ...t, page: b, cell: (x) => b.locator(`[data-cell="${x}"]`), shot: () => {} }, p); await b.waitForSelector('#result[open]');
+    await c.waitForSelector('#result-open:not([hidden])', { timeout: 5000 }).catch(() => problems.push('tabs: solved in one tab, still open in the other')); await c.click('#archive-open'); check((await c.getAttribute(`[data-day="${d}"]`, 'aria-label')).includes('solved'), 'tabs: Past days does not know');
+    await t.context.close();
+  },
+  /** Solved after a flight west, when the clock says it is yesterday again. */
+  async west() {
+    const r = { moves: 4, ms: 9000, hints: 0, fewest: 4, onTime: true }, t = await open('west', { width: 390, height: 844 }, { clock: new Date(2026, 11, 25, 0, 30), results: { '2026-12-23': r, '2026-12-24': r } }), p = await puzzleOf('2026-12-25');
+    await t.press(t.cell(p.solutions[0].placed[0][0])); await t.press(t.page.locator('#undo')); await t.page.clock.setSystemTime(new Date(2026, 11, 24, 21, 0)); await t.page.clock.runFor(2000); check(await t.page.locator('#fresh').isHidden(), 'west: offers yesterday as the new puzzle');
+    await play(t, p); await t.page.clock.runFor(4000); await t.page.waitForSelector('#result[open]'); check((await t.page.textContent('#result-more')).includes('3 days in a row'), `west: ${await t.page.textContent('#result-more')}`);
+    await t.context.close();
+  },
+  /** The link that takes results to another device. */
+  async take() {
+    const day = addDays(today(), -1), r = { moves: 9, ms: 61000, hints: 1, fewest: 8, onTime: true }, a = await open('take', { width: 390, height: 844 }, { results: { [day]: r, [addDays(day, -1)]: r }, options: { permissions: url.startsWith('https') || url.includes('localhost') ? ['clipboard-read', 'clipboard-write'] : [] } });
+    await a.press(a.page.locator('#archive-open')); await a.press(a.page.locator('#stats-open')); await layout(a, 'stats'); await a.press(a.page.locator('#take')); await a.page.waitForFunction(() => document.getElementById('taken').textContent.startsWith('Copied')); await a.shot('stats');
+    const link = await a.page.evaluate(() => navigator.clipboard.readText()), b = await open('take', { width: 390, height: 844 }, { seen: [] });
+    check(link.startsWith(`${url}#take=`), `take: ${link}`);
+    await b.page.goto(link.slice(0, -3)); await b.page.reload(); await b.page.waitForSelector('#add[open]'); check((await b.page.textContent('#add-title')).includes('damaged'), 'take: a cut link is accepted'); await b.press(b.page.locator('#add-no'));
+    await b.page.goto(link); await b.page.waitForSelector('#add[open]'); check((await b.page.textContent('#add-text')).includes('2 solved puzzles, 2 days in a row'), `take: ${await b.page.textContent('#add-text')}`); await b.shot('add'); await b.press(b.page.locator('#add-yes'));
+    await b.page.waitForFunction(() => !location.hash); await b.press(b.page.locator('#archive-open')); check((await b.page.getAttribute(`[data-day="${day}"]`, 'aria-label')).includes('9 moves'), 'take: the result did not arrive');
+    await a.context.close(); await b.context.close();
+  },
   async midnight() {
     const eve = new Date(2026, 11, 24, 23, 59, 30), t = await open('midnight', { width: 390, height: 844 }, { touch: true, clock: eve, results: { '2026-12-23': { moves: 4, ms: 9000, hints: 0, fewest: 4, onTime: true } } });
     const p = await puzzleOf('2026-12-24'); await play(t, p); check(await t.page.locator('#fresh').isHidden(), 'midnight: too early');
@@ -194,10 +223,11 @@ const jobs = {
   /** The awkward moments of practice: a slow device, no connection, two tabs, lessons in between, the keyboard. */
   async awkward() {
     const seen = ['mirror', 'bolted', 'half', 'moon', 'louvre'], c = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }); await c.addInitScript((d) => { if (!localStorage.getItem('slantlight')) localStorage.setItem('slantlight', d); }, JSON.stringify({ seen }));
-    const errors = (p, n) => p.on('pageerror', (e) => problems.push(`awkward ${n}: ${e.message}`)), slow = async (p) => p.route('**/maker.js', async (r) => { await new Promise((ok) => setTimeout(ok, 2500)); await r.continue(); });
+    const errors = (p, n) => p.on('pageerror', (e) => problems.push(`awkward ${n}: ${e.message}`)), slow = async (p, until) => p.route('**/maker.js', async (r) => { await (until ?? new Promise((ok) => setTimeout(ok, 2500))); await r.continue(); });
+    let ready; const played = new Promise((ok) => { ready = ok; });
     // a slow device: finish the daily while the practice puzzle is being made
-    const p = await c.newPage(); errors(p, 'slow'); await slow(p); await p.goto(url); await p.waitForSelector('.cells button'); const t = { name: 'awkward', page: p, cell: (x) => p.locator(`[data-cell="${x}"]`), press: (l) => l.click(), shot: async () => {} }, daily = await puzzleOf(today());
-    await p.click('#practice-open'); await p.click('[data-level=easy]'); await play(t, daily); await p.waitForFunction(() => location.hash.startsWith('#practice'), null, { timeout: 9000 }); await p.waitForTimeout(1800);
+    const p = await c.newPage(); errors(p, 'slow'); await slow(p, played); await p.goto(url); await p.waitForSelector('.cells button'); const t = { name: 'awkward', page: p, cell: (x) => p.locator(`[data-cell="${x}"]`), press: (l) => l.click(), shot: async () => {} }, daily = await puzzleOf(today());
+    await p.click('#practice-open'); await p.click('[data-level=easy]'); await play(t, daily); ready(); await p.waitForFunction(() => location.hash.startsWith('#practice'), null, { timeout: 9000 }); await p.waitForTimeout(1800);
     check(!(await p.locator('#result').isVisible()), 'awkward: a result over an unsolved practice puzzle'); check(await p.textContent('#moves') === '0 moves', 'awkward: moves carried over'); check(await p.evaluate((d) => Boolean(JSON.parse(localStorage.getItem('slantlight')).results[d]), today()), 'awkward: the daily result was lost');
     // a link that is still loading: every key and button must be harmless
     const l = await c.newPage(); errors(l, 'loading'); await slow(l); await l.goto(`${url}#practice-hard-zz9`); await l.waitForTimeout(500); for (const k of ['h', 'u', '1', 'r']) await l.keyboard.press(k); await l.click('#practice-open'); check(await l.locator('#practice').isVisible(), 'awkward: menu while loading'); await l.click('#practice [data-close]'); await l.waitForFunction(() => /Open/.test(document.getElementById('say').textContent), null, { timeout: 9000 });
@@ -231,7 +261,7 @@ const jobs = {
   },
 };
 try {
-  await Promise.all(Object.entries(jobs).map(async ([n, f]) => { try { await f(); done.push(n); } catch (e) { problems.push(`${n} stopped: ${e.message.split('\n')[0]}`); } }));
+  await Promise.all(Object.entries(jobs).filter(([n]) => !only || n === only).map(async ([n, f]) => { try { await f(); done.push(n); } catch (e) { problems.push(`${n} stopped: ${e.message.split('\n').slice(0, only ? 12 : 3).join(' ')}`); } }));
 } finally { await browser.close(); server?.close(); }
 console.log(`played: ${done.join(', ')}`);
 console.log(problems.length ? `PROBLEMS\n${[...new Set(problems)].join('\n')}` : 'no problems');

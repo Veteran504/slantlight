@@ -34,12 +34,14 @@ export function variety(day, light) {
   const i = ((((turn * (light ? 5 : 7)) % all) + all) % all);
   return { ...kinds[i % kinds.length], colour: colours[Math.floor(i / kinds.length)] };
 }
+/** A shut flower shows its petals in a dimmer shade. Mixed here and not in the style sheet, for browsers that can't mix colours. */
+const dim = (c) => `#${[1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.74 + [0x3b, 0x2a, 0x20][(i - 1) / 2] * 0.26).toString(16).padStart(2, '0')).join('')}`;
 const POT = { 0: '<circle class="soil" r="26"/>', 1: '<path class="soil" d="M-4 -26.500Q0 -29.500 4 -26.500L26.500 -4Q29.500 0 26.500 4L4 26.500Q0 29.500 -4 26.500L-26.500 4Q-29.500 0 -26.500 -4z"/>' };
 /** Round beds hold sun flowers, diamond ones moon flowers, so the two never differ by colour alone. */
 export const bedArt = (light) => POT[light];
 export function flowerArt(light, open, day, bed = true) {
   const v = variety(day, light);
-  return `${bed ? POT[light] : ''}<g class="flower ${light ? 'moon' : 'sun'}${open ? ' open' : ''}" style="--p:${v.colour[0]};--q:${v.colour[1]}"><g class="sepals">${petal(light ? 4 : 6, light ? 'M0 0L-6 -9 0 -20 6 -9z' : round(8, 18), light ? 45 : 0)}</g><g class="petals">${v.art}<g class="heart"><circle r="${v.heart}"/>${v.seeds ?? ''}</g></g></g>`;
+  return `${bed ? POT[light] : ''}<g class="flower ${light ? 'moon' : 'sun'}${open ? ' open' : ''}" style="--p:${v.colour[0]};--q:${v.colour[1]};--s:${dim(v.colour[0])}"><g class="sepals">${petal(light ? 4 : 6, light ? 'M0 0L-6 -9 0 -20 6 -9z' : round(8, 18), light ? 45 : 0)}</g><g class="petals">${v.art}<g class="heart"><circle r="${v.heart}"/>${v.seeds ?? ''}</g></g></g>`;
 }
 /** The day's flowers in a bunch, for the result. */
 export function bouquet(flowers, day) {

@@ -70,7 +70,7 @@ path.new { stroke-dasharray: 1 1; stroke-linecap: butt; animation: run 24ms line
 .heart { fill: #4a2413; } .moon .heart { fill: #e9c75b; }
 .petals { transform: scale(.5) rotate(-50deg); transition: transform .5s var(--ease) var(--d, 0ms); }
 .sepals { transition: transform .5s var(--ease) var(--d, 0ms); }
-.flower:not(.open) .p, .flower:not(.open) .q { fill: color-mix(in srgb, var(--p) 74%, #3b2a20); }
+.flower:not(.open) .p, .flower:not(.open) .q { fill: var(--s); }
 .open .petals { transform: none; } .open .sepals { transform: scale(.9); }
 .won .open .petals { animation: turn .8s var(--ease) var(--d, 0ms); } @keyframes turn { from { transform: rotate(-60deg) scale(.86); } }
 .lean { transition: transform .14s var(--ease); } .drop { animation: drop .16s var(--ease); } @keyframes drop { from { transform: scale(1.3); opacity: .3; } }
@@ -109,7 +109,7 @@ dialog::backdrop { background: #14302a8c; }
 #result-flowers { margin: -24px -24px 0; padding: 12px 24px 0; background: var(--floor); border-radius: 12px 12px 0 0; } #result-flowers svg { display: block; width: 100%; max-width: 330px; margin: 0 auto; }
 .stem { stroke: #7fae69; stroke-width: 4; stroke-linecap: round; } .leaf { fill: #649456; }
 #result h2 { font-size: 2rem; line-height: 2.25rem; } #result .main { justify-self: start; }
-#copied:empty { display: none; } textarea { width: 100%; font: inherit; font-size: 1rem; }
+#copied:empty, #taken:empty { display: none; } #take { justify-self: start; margin: -8px 0 0 -8px; } textarea { width: 100%; font: inherit; font-size: 1rem; }
 .head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; } .head button { margin: -10px -8px -10px 0; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; } .acts .quiet { background: none; color: inherit; font-weight: 500; }
 #levels { display: grid; gap: 4px; } #levels button { display: grid; grid-template-columns: 1fr auto; text-align: left; padding: 8px 12px; row-gap: 0; background: var(--line); } #levels b { font-size: 1.25rem; font-weight: 600; } #levels span { grid-column: 1 / 3; } #carry-on { justify-self: start; }
@@ -142,6 +142,6 @@ kbd { font: inherit; font-weight: 600; box-shadow: inset 0 0 0 1px var(--line), 
 @media (max-width: 389px) { #date { font-size: 1.375rem; } .top { gap: 0 4px; } #number { font-size: 1rem; } }
 @media (max-width: 359px) { nav button { padding: 0 5px; } h1 { font-size: 1.375rem; } #date { font-size: 1.25rem; } .slot svg { width: 32px; height: 32px; } .tools button { padding: 0 6px; } }
 @media (hover: none) and (pointer: coarse) { #keys { display: none; } }
-@media (hover: hover) { #levels button:hover { background: color-mix(in srgb, var(--ink) 20%, transparent); } }
+@media (hover: hover) { #levels button:hover { box-shadow: inset 0 0 0 99px var(--line); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition: none !important; } }
 @media (forced-colors: active) { .cells .free { border: 1px solid; } .slot[aria-pressed=true] { outline: 3px solid; } }
