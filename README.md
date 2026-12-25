@@ -35,6 +35,7 @@ There is nothing to build: the site is the `docs` folder, in plain HTML, CSS and
 npm run serve                 # play at http://localhost:8080
 npm test                      # rules, solver, dates, streaks, and all 1,500 stored puzzles
 npm install && node tools/playtest.js   # plays the real page in Microsoft Edge
+node tools/monkey.js 45       # presses everything at random and checks the rules
 node tools/stamp.js           # after any change in docs/: renews the offline copy
 ```
 
