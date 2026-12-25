@@ -131,3 +131,14 @@ test('taking a piece back is free, also when it had to be tapped first', () => {
   const g = new Game(p), a = free(g, 0), b = free(g, 1); g.put(a, 'mirror'); g.put(b, 'mirror'); g.turn(a); assert.equal(g.moves, 3); g.lift(a); assert.equal(g.moves, 2);
   g.put(a, 'mirror'); g.turn(b); g.turn(a); g.turn(b); g.lift(a); assert.equal(g.moves, 6, 'only the last tap is given back'); g.lift(b); assert.equal(g.moves, 6);
 });
+test('take back and undo never hide a wasted move', () => {
+  const g = new Game(p), a = free(g, 0), b = free(g, 1); g.put(a, 'mirror'); g.put(b, 'mirror'); g.turn(a); g.lift(a); assert.equal(g.moves, 2); g.undo(); assert.equal(g.moves, 3); assert.equal(g.placed.get(a).slant, 1);
+  g.undo(); assert.equal(g.moves, 3); assert.equal(g.placed.get(a).slant, 0); g.lift(a); g.undo(); assert.equal(g.moves, 3, 'a plain take back costs nothing either way');
+});
+test('a hint never calls a right piece wrong: every part of every solution of every stored puzzle', async () => {
+  const { default: all } = await import('../docs/js/puzzles.js'), { decode } = await import('../docs/js/codec.js');
+  for (const [n, t] of all.entries()) { const q = decode(t); for (const s of q.solutions) { const parts = [...s.turned.map((c) => [c]), ...s.placed]; for (let m = 1; m < 2 ** parts.length - 1; m++) {
+    const g = new Game(q); parts.forEach(([c, x], i) => { if (m & (1 << i)) { if (x) g.placed.set(c, x); else g.turned.add(c); } }); if (g.light.solved) continue;
+    const h = g.hint(); assert.ok(!parts.some(([c], i) => c === h.cell && m & (1 << i)), `${dayOf(n + 1)}: "${h.text}" at ${h.cell}`);
+  } } }
+});

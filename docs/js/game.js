@@ -43,7 +43,7 @@ export class Game {
     if (this.done || !this.placed.has(cell)) return false;
     this.#remember();
     this.placed.delete(cell);
-    if (this.paid === cell) this.moves--;
+    if (this.paid === cell) { this.moves--; this.past.at(-1).refund = true; }
     this.fresh = null; this.paid = null;
     return this.#did();
   }
@@ -60,6 +60,7 @@ export class Game {
     const b = this.past.pop();
     if (this.done || !b) return false;
     this.placed = new Map(b.placed); this.turned = new Set(b.turned); this.fresh = b.fresh; this.paid = null;
+    if (b.refund) this.moves++; // the turn is back, and so is its price
     return true;
   }
   /** Clears the board. The moves already made still count. */
@@ -72,7 +73,9 @@ export class Game {
   /** Points at one square without saying which way a piece goes: {cell, text}. Uses the shortest solution closest to the board. */
   hint() {
     if (this.done) return null;
-    const right = (s) => s.placed.filter(([c, x]) => this.placed.get(c)?.type === x.type).length * 2 + s.placed.filter(([c]) => this.placed.has(c)).length + s.turned.filter((c) => this.turned.has(c)).length;
+    // The solution that agrees best with what is on the board: square, kind and lean, and no bolted piece turned in vain.
+    const right = (s) => s.placed.reduce((n, [c, x]) => { const y = this.placed.get(c); return n + (y ? 1 + 2 * (y.type === x.type) + 2 * (y.type === x.type && y.slant === x.slant) : 0); }, 0)
+      + [...this.turned].reduce((n, c) => n + (s.turned.includes(c) ? 5 : -5), 0);
     const s = [...this.p.solutions].sort((a, b) => right(b) - right(a))[0], want = new Map(s.placed);
     const wrong = (c) => {
       const x = this.placed.get(c), y = want.get(c), b = this.p.bolted.find((q) => q.cell === c);

@@ -62,7 +62,10 @@ function acted(ok) {
   if (game.done) win(ms); else say(progress());
 }
 /** A game knows its own day; a lesson has none and is never saved. */
+/** Time spent looking, before anything was done. Only for this visit: the calendar should not show a day as begun for it. */
+const thought = { key: () => `slantlight ${game.day ?? toHash(game.practice)}`, save() { try { sessionStorage.setItem(this.key(), Math.round(game.ms)); } catch { /* then not */ } }, load() { try { return Math.max(0, Number(sessionStorage.getItem(this.key()))) || 0; } catch { return 0; } } };
 function keep() {
+  if (game && (game.day || game.practice) && !game.replay && !game.moves && !game.hints && !game.done) thought.save();
   // A puzzle played again is for fun: the first result stays.
   if (!game || game.replay || !(game.moves || game.hints || game.done)) return;
   if (game.day) record.keep(game.day, game.save()); else if (game.practice) record.practise(game.practice, game.save());
@@ -168,7 +171,7 @@ for (const t of ['pointerdown', 'pointermove', 'keydown', 'scroll', 'visibilityc
 function stopClock() { clearInterval(ticking); ticking = null; }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { stopClock(); keep(); } else { if (game) startClock(); newDay(); } });
 addEventListener('pagehide', keep);
-function newDay() { const t = today(); if (t !== knownToday) { leftOpen = day; knownToday = t; $('fresh').hidden = Boolean(lesson) || !game?.day || day === t; } }
+function newDay() { const t = today(); if (t !== knownToday) { leftOpen = day; knownToday = t; $('fresh').hidden = Boolean(lesson) || !game?.day || day === t; if (!$('fresh').hidden) $('today').hidden = true; } }
 setInterval(() => { newDay(); countdown(); }, 1000);
 function countdown() { const ms = msToMidnight(), p = (n) => String(Math.floor(n)).padStart(2, '0'); $('next').textContent = `Next puzzle in ${p(ms / 36e5)}:${p((ms / 6e4) % 60)}:${p((ms / 1000) % 60)}`; }
 
@@ -214,9 +217,11 @@ async function openPractice({ level, seed }, { lessons = true } = {}) {
 /** Shows a puzzle that is ready to be played (or was solved before). */
 function board(p, flower, title, hash) {
   const past = !game.day || game.day !== today();
-  $('date').textContent = title; $('number').hidden = past; $('today').hidden = !past;
+  $('date').textContent = title; $('number').hidden = past; $('today').hidden = !past; $('today').textContent = game.day ? 'Today' : "Today's puzzle";
+  if (!game.replay && !game.moves && !game.hints && !game.done) game.ms = Math.max(game.ms, thought.load());
   $('lesson').hidden = true; document.body.classList.remove('teaching');
   $('fresh').hidden = !game.day || day === today() || day !== leftOpen;
+  if (!$('fresh').hidden) $('today').hidden = true;
   if (location.hash !== (hash && `#${hash}`)) history.replaceState(null, '', location.pathname + location.search + (hash && `#${hash}`));
   sky(); view.rest(); view.show(p, flower); draw(first && !game.done ? { arrive: true } : { still: true }); first = false;
   $('result-open').hidden = $('after').hidden = !game.done;
@@ -248,7 +253,7 @@ $('lesson-skip').onclick = () => leaveLesson(true);
 /** The line under a solved puzzle, with the streak on the day itself. */
 function solvedLine() { const n = streaks(record.data.results, today()).now; return `Every flower is open${game.day === today() && n > 1 ? `. ${n} days in a row` : ''}`; }
 /** The same puzzle once more. */
-function replay() { const old = game; clearTimeout(winTimer); game = new Game(old.p); Object.assign(game, { day: old.day, practice: old.practice, replay: true }); selected = null; $('result').close(); board(old.p, view.day, $('date').textContent, location.hash.slice(1)); }
+function replay() { const old = game; clearTimeout(winTimer); game = new Game(old.p); Object.assign(game, { day: old.day, practice: old.practice, replay: true, first: old.first ?? { moves: old.moves, ms: old.ms, hints: old.hints } }); selected = null; $('result').close(); board(old.p, view.day, $('date').textContent, location.hash.slice(1)); }
 function win(ms) {
   stopClock(); selected = null;
   if (lesson) {
@@ -257,22 +262,27 @@ function win(ms) {
   }
   if (game.practice && !game.replay) record.solvedPractice(game.practice.level);
   if (game.day && !game.replay) record.finish(day, { moves: game.moves, ms: Math.round(game.ms), hints: game.hints, fewest: game.p.moves, onTime: day === today() });
+  announced = false;
   keep(); say(solvedLine()); $('result-open').hidden = $('after').hidden = false;
-  winTimer = setTimeout(() => { view.celebrate(); winTimer = setTimeout(showResult, calm() ? 300 : 1300); }, ms + 120);
+  winTimer = setTimeout(() => { view.celebrate();
+    // Not on top of something the player has opened meanwhile, and not twice.
+    winTimer = setTimeout(() => { if (!announced && !document.querySelector('dialog[open]')) showResult(); }, calm() ? 300 : 1300); }, ms + 120);
 }
 
 // --- dialogs ---
 const show = (id) => { const d = $(id); if (!d.open) d.showModal(); };
 for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', (e) => { const r = d.getBoundingClientRect(), out = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; if ((e.target === d && out) || e.target.closest('[data-close]')) d.close(); });
+let announced = false;
 function showResult() {
+  announced = true;
   const daily = Boolean(game.day), r = (daily && !game.replay && record.data.results[day]) || { moves: game.moves, ms: game.ms, hints: game.hints, fewest: game.p.moves, onTime: false }, extra = r.moves - r.fewest;
   $('result-title').textContent = extra <= 0 ? 'Not a move wasted' : extra <= 3 ? 'All in bloom' : 'You got there';
   $('result-flowers').innerHTML = bouquet(game.p.flowers, view.day);
   $('again').textContent = daily ? 'Practice puzzles' : 'Next puzzle'; $('again').className = daily ? 'quiet' : 'main'; $('share').textContent = daily ? 'Share result' : 'Share this puzzle'; $('share').className = daily ? 'main' : 'quiet'; $('next').hidden = !daily;
-  $('again').style.order = daily ? 1 : 0;
+  if (daily) $('share').after($('again')); else $('share').before($('again'));
   $('result-text').textContent = extra <= 0 ? `${r.moves} moves, the fewest possible` : `${r.moves} moves. The fewest possible is ${r.fewest}`;
   const run = streaks(record.data.results, today()).now;
-  $('result-more').textContent = `${clock(r.ms)}, ${r.hints ? `${r.hints} ${r.hints === 1 ? 'hint' : 'hints'}` : 'no hints'}${day === today() && run ? `, ${run} ${run === 1 ? 'day' : 'days'} in a row` : ''}${game.replay && daily ? `. Your first result, ${record.data.results[day]?.moves} moves, is the one that is kept` : daily && day !== today() ? ". Past days don't count for your streak" : ''}`;
+  $('result-more').textContent = `${clock(r.ms)}, ${r.hints ? `${r.hints} ${r.hints === 1 ? 'hint' : 'hints'}` : 'no hints'}${day === today() && run ? `, ${run} ${run === 1 ? 'day' : 'days'} in a row` : ''}${game.replay ? `. Your first result, ${(daily && record.data.results[day] || game.first).moves} moves, is the one that is kept` : daily && !r.onTime && day !== today() ? ". Past days don't count for your streak" : ''}`;
   $('plain').hidden = true;
   $('copied').textContent = record.kept ? '' : `This browser is not letting the page save, so your ${daily ? 'streak' : 'progress'} will be lost when you leave`;
   countdown(); show('result');
@@ -280,7 +290,7 @@ function showResult() {
 $('result-open').onclick = showResult;
 $('share').onclick = async () => {
   const here = location.origin + location.pathname, g = game.practice;
-  const text = g ? shareText('', game.p, { moves: game.moves, ms: game.ms, hints: game.hints, fewest: game.p.moves }, 0, `${here}#${toHash(g)}`, `Slantlight practice, ${levelOf(g.level).name.toLowerCase()}`)
+  const text = g ? shareText('', game.p, { ...(game.first ?? { moves: game.moves, ms: game.ms, hints: game.hints }), fewest: game.p.moves }, 0, `${here}#${toHash(g)}`, `Slantlight practice, ${levelOf(g.level).name.toLowerCase()}`)
     : shareText(day, game.p, record.data.results[day], streaks(record.data.results, today()).now, here + (day === today() ? '' : `#${day}`));
   if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(text); $('copied').textContent = 'Copied. Paste it anywhere'; }
