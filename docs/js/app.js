@@ -69,7 +69,9 @@ const mine = { save(g) { try { sessionStorage.setItem('slantlight practice', JSO
 function keep() {
   if (game && (game.day || game.practice) && !game.replay && !game.moves && !game.hints && !game.done) thought.save();
   // A puzzle played again is for fun: the first result stays.
-  if (!game || game.replay || !(game.moves || game.hints || game.done)) return;
+  // The solved board of a day that was first solved on another device is kept, so that it stays solved here.
+  const again = game?.replay && !(game.done && game.day && !record.game(game.day)?.done);
+  if (!game || again || !(game.moves || game.hints || game.done)) return;
   // A tab that was only looked at must not write over what another one has done since.
   const now = game.save(), idle = layout(now) === game.kept;
   if (game.day) record.keep(game.day, now, idle); else if (game.practice) { record.practise(game.practice, now, idle); mine.save(now); }
@@ -78,8 +80,7 @@ function keep() {
 /** Shows what another tab has done with the puzzle that is open here. */
 function catchUp() {
   record.read();
-  // When nothing can be stored, what is on this board is newer than what is there.
-  if (!game || lesson || game.replay || drag || !record.kept) return;
+  if (!game || lesson || game.replay || drag) return;
   const now = record.data.practice.now, theirs = game.day ? record.game(game.day) : game.practice && now?.level === game.practice.level && now.seed === game.practice.seed ? now.game : null;
   if (!theirs) return;
   if (layout(game.save()) === layout(theirs)) { game.ms = Math.max(game.ms, theirs.ms); return; }
@@ -91,7 +92,7 @@ function catchUp() {
 }
 addEventListener('storage', (e) => { if (e.key === KEY) catchUp(); });
 /** The day that counts for the streak: today, or the puzzle's own day when the clock was set back over midnight, as on a flight west. */
-const current = () => { const next = addDays(today(), 1); return game?.day === next || record.data.results[next]?.onTime ? next : today(); };
+const current = () => { const next = addDays(today(), 1); const on = (d) => record.data.results[d]?.onTime; return on(next) && on(today()) ? next : today(); };
 
 /** How far the puzzle is, in words. */
 const progress = () => { const n = game.p.flowers.length, open = game.light.lit.size; return n === 1 ? 'The flower is still closed' : `${open} of ${n} flowers open`; };
@@ -279,7 +280,7 @@ $('lesson-next').onclick = () => leaveLesson(false);
 $('lesson-skip').onclick = () => leaveLesson(true);
 
 /** The line under a solved puzzle, with the streak on the day itself. */
-function solvedLine() { const n = streaks(record.data.results, current()).now; return `Every flower is open${game.day === current() && n > 1 ? `. ${n} days in a row` : ''}`; }
+function solvedLine() { const n = streaks(record.data.results, current()).now; return `Every flower is open${game.day >= today() && n > 1 ? `. ${n} days in a row` : ''}`; }
 /** The same puzzle once more. */
 function replay() { const old = game; clearTimeout(winTimer); game = new Game(old.p); Object.assign(game, { day: old.day, practice: old.practice, replay: true, first: old.first ?? { moves: old.moves, ms: old.ms, hints: old.hints } }); selected = null; $('result').close(); board(old.p, view.day, $('date').textContent, location.hash.slice(1)); }
 function win(ms) {
@@ -289,6 +290,8 @@ function win(ms) {
     return;
   }
   if (game.practice && !game.replay) record.solvedPractice(game.practice);
+  // It may have been solved elsewhere since this board was opened.
+  if (game.day) { record.read(); if (record.data.results[day]) game.replay = true; }
   if (game.day && !game.replay) record.finish(day, { moves: game.moves, ms: Math.round(game.ms), hints: game.hints, fewest: game.p.moves, onTime: day >= today() });
   announced = false;
   keep(); say(solvedLine()); $('result-open').hidden = $('after').hidden = false;
@@ -310,7 +313,7 @@ function showResult() {
   if (daily) $('share').after($('again')); else $('share').before($('again'));
   $('result-text').textContent = extra <= 0 ? `${r.moves} moves, the fewest possible` : `${r.moves} moves. The fewest possible is ${r.fewest}`;
   const run = streaks(record.data.results, current()).now;
-  $('result-more').textContent = `${clock(r.ms)}, ${r.hints ? `${r.hints} ${r.hints === 1 ? 'hint' : 'hints'}` : 'no hints'}${daily && day === current() && run ? `, ${run} ${run === 1 ? 'day' : 'days'} in a row` : ''}${game.replay ? `. Your first result, ${(daily && record.data.results[day] || game.first).moves} moves, is the one that is kept` : daily && !r.onTime && day < today() ? ". Past days don't count for your streak" : ''}`;
+  $('result-more').textContent = `${clock(r.ms)}, ${r.hints ? `${r.hints} ${r.hints === 1 ? 'hint' : 'hints'}` : 'no hints'}${daily && day >= today() && run ? `, ${run} ${run === 1 ? 'day' : 'days'} in a row` : ''}${game.replay ? `. Your first result, ${(daily && record.data.results[day] || game.first).moves} moves, is the one that is kept` : daily && !r.onTime && day < today() ? ". Past days don't count for your streak" : ''}`;
   $('plain').hidden = true;
   $('copied').textContent = record.kept ? '' : `This browser is not letting the page save, so your ${daily ? 'streak' : 'progress'} will be lost when you leave`;
   countdown(); show('result');

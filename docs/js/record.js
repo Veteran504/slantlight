@@ -37,14 +37,16 @@ export class Record {
     try { raw = storage.getItem(KEY); } catch { this.kept = false; }
     this.data = clean(raw);
   }
+  /** Which of two saves of a board to go on with. Usually the stored one; when storing failed, ours, unless another tab has solved it or got further. */
+  #newer(ours, theirs) { return !ours || !theirs ? ours ?? theirs : this.kept || theirs.done || (!ours.done && theirs.moves > ours.moves) ? theirs : ours; }
   /** Takes in what another tab has stored meanwhile. */
   read() {
     let stored = null;
     try { stored = clean(this.storage.getItem(KEY)); } catch { this.kept = false; return; }
     // Without storage, or after it was cleared, what this page knows is still the best there is.
     const d = this.data, p = stored.practice;
-    this.data = { results: { ...d.results, ...stored.results }, games: this.kept ? { ...d.games, ...stored.games } : { ...stored.games, ...d.games }, seen: [...new Set([...d.seen, ...stored.seen])],
-      practice: { solved: { ...d.practice.solved, ...p.solved }, done: [...new Set([...d.practice.done, ...p.done])].slice(-DONE), now: p.now ?? d.practice.now } };
+    this.data = { results: { ...d.results, ...stored.results }, games: Object.fromEntries([...new Set([...Object.keys(d.games), ...Object.keys(stored.games)])].map((day) => [day, this.#newer(d.games[day], stored.games[day])])), seen: [...new Set([...d.seen, ...stored.seen])],
+      practice: { solved: { ...d.practice.solved, ...p.solved }, done: [...new Set([...d.practice.done, ...p.done])].slice(-DONE), now: this.kept || !d.practice.now ? p.now ?? d.practice.now : p.now?.level === d.practice.now.level && p.now.seed === d.practice.now.seed ? { ...d.practice.now, game: this.#newer(d.practice.now.game, p.now.game) } : d.practice.now } };
   }
   /** Applies one change to what is stored now, so that another tab's newer data is never overwritten. */
   #change(fn) {
@@ -121,7 +123,8 @@ export function pack({ results, practice, seen }) {
   out.push(out.reduce((x, y) => (x * 31 + y) % 251, 7));
   return btoa(out.map((n) => String.fromCharCode(n)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-/** What a link holds, or null if it is damaged, cut off or can't be true. Tomorrow is possible: it may be that already where the link was made. */
+/** What a link holds, or null if it is damaged, cut off or can't be true. Tomorrow is possible: it may be that already where the link was made.
+ *  Later days (from a device whose clock was wrong) are skipped. */
 export function unpack(text, now = today()) {
   let b;
   const latest = numberOf(now) + 1;
@@ -131,7 +134,7 @@ export function unpack(text, now = today()) {
   const end = b.length - 1, get = () => { let n = 0, f = 1; for (;;) { if (i >= end || f > 2 ** 35) throw new RangeError('cut off'); const x = b[i++]; n += (x % 128) * f; f *= 128; if (x < 128) return n; } };
   try {
     const bits = get(), out = { seen: TAUGHT.filter((_, k) => Math.floor(bits / 2 ** k) % 2), solved: Object.fromEntries(LEVELS.map((l) => [l, get()])), results: {} };
-    for (let n = 0; i < end;) { n += get(); const fewest = get(), moves = get(), ms = get() * 1000, h = get(), r = { moves, ms, hints: Math.floor(h / 2), fewest, onTime: h % 2 === 1 }; if (n < 1 || n > latest || out.results[dayOf(n)] || r.fewest < 1 || r.moves < r.fewest || !goodResult(r)) return null; out.results[dayOf(n)] = r; }
+    for (let n = 0; i < end;) { n += get(); const fewest = get(), moves = get(), ms = get() * 1000, h = get(), r = { moves, ms, hints: Math.floor(h / 2), fewest, onTime: h % 2 === 1 }; if (n > latest) continue; if (n < 1 || out.results[dayOf(n)] || r.fewest < 1 || r.moves < r.fewest || !goodResult(r)) return null; out.results[dayOf(n)] = r; }
     return Object.values(out.solved).every(whole) ? out : null;
   } catch { return null; }
 }

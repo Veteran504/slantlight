@@ -160,6 +160,7 @@ const jobs = {
     await a.press(a.page.locator('#archive-open')); await a.press(a.page.locator('#stats-open')); await a.press(a.page.locator('#take')); await a.page.waitForFunction(() => document.getElementById('taken').textContent.startsWith('Copied'));
     await b.page.goto(await a.page.evaluate(() => navigator.clipboard.readText())); await b.page.waitForSelector('#add[open]'); await b.press(b.page.locator('#add-yes')); await b.page.waitForFunction(() => !location.hash); await play(b, p); await b.page.waitForSelector('#result[open]');
     check((await b.page.textContent('#result-text')).startsWith(`${p.moves} moves`) && (await b.page.textContent('#result-more')).includes(`Your first result, ${5 + p.moves} moves`), `take: played again: ${await b.page.textContent('#result-text')} ${await b.page.textContent('#result-more')}`);
+    await b.page.reload(); await b.page.waitForSelector('#result-open:not([hidden])', { timeout: 5000 }).catch(() => problems.push('take: a day solved again is empty after a reload')); await b.press(b.page.locator('#result-open'));
     // a link over an open result
     await b.page.evaluate((h) => { location.hash = h; }, new URL(link).hash); await b.page.waitForSelector('#add[open]'); check(!(await b.page.locator('#result').isVisible()), 'take: the old result stays on top'); await b.press(b.page.locator('#add-no'));
     await a.context.close(); await b.context.close();
