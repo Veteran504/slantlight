@@ -63,6 +63,8 @@ function acted(ok) {
 }
 /** Time spent looking, before anything was done. Only for this visit: the calendar should not show a day as begun for it. */
 const thought = { key: () => `slantlight ${game.day ?? toHash(game.practice)}`, save() { try { sessionStorage.setItem(this.key(), Math.round(game.ms)); } catch { /* then not */ } }, load() { try { return Math.max(0, Number(sessionStorage.getItem(this.key()))) || 0; } catch { return 0; } } };
+/** Only the latest practice puzzle is kept for good. This tab also remembers its own, for a reload while another tab plays a different one. */
+const mine = { save(g) { try { sessionStorage.setItem('slantlight practice', JSON.stringify({ at: toHash(game.practice), g })); } catch { /* then not */ } }, load(at) { try { const m = JSON.parse(sessionStorage.getItem('slantlight practice')); return m?.at === at ? m.g : undefined; } catch { return undefined; } } };
 /** Saves the game. A game knows its own day; a lesson has none and is never saved. */
 function keep() {
   if (game && (game.day || game.practice) && !game.replay && !game.moves && !game.hints && !game.done) thought.save();
@@ -70,15 +72,17 @@ function keep() {
   if (!game || game.replay || !(game.moves || game.hints || game.done)) return;
   // A tab that was only looked at must not write over what another one has done since.
   const now = game.save(), idle = layout(now) === game.kept;
-  if (game.day) record.keep(game.day, now, idle); else if (game.practice) record.practise(game.practice, now, idle);
+  if (game.day) record.keep(game.day, now, idle); else if (game.practice) { record.practise(game.practice, now, idle); mine.save(now); }
   game.kept = layout(now);
 }
 /** Shows what another tab has done with the puzzle that is open here. */
 function catchUp() {
   record.read();
-  if (!game || lesson || game.replay || drag) return;
+  // When nothing can be stored, what is on this board is newer than what is there.
+  if (!game || lesson || game.replay || drag || !record.kept) return;
   const now = record.data.practice.now, theirs = game.day ? record.game(game.day) : game.practice && now?.level === game.practice.level && now.seed === game.practice.seed ? now.game : null;
-  if (!theirs || layout(game.save()) === layout(theirs)) return;
+  if (!theirs) return;
+  if (layout(game.save()) === layout(theirs)) { game.ms = Math.max(game.ms, theirs.ms); return; }
   const other = new Game(game.p, theirs);
   if (layout(other.save()) !== layout(theirs)) return;
   stopClock(); clearTimeout(winTimer); selected = null;
@@ -87,7 +91,7 @@ function catchUp() {
 }
 addEventListener('storage', (e) => { if (e.key === KEY) catchUp(); });
 /** The day that counts for the streak: today, or the puzzle's own day when the clock was set back over midnight, as on a flight west. */
-const current = () => (game?.day > today() ? game.day : today());
+const current = () => { const next = addDays(today(), 1); return game?.day === next || record.data.results[next]?.onTime ? next : today(); };
 
 /** How far the puzzle is, in words. */
 const progress = () => { const n = game.p.flowers.length, open = game.light.lit.size; return n === 1 ? 'The flower is still closed' : `${open} of ${n} flowers open`; };
@@ -143,6 +147,7 @@ addEventListener('pointermove', (e) => {
   if (!drag.ghost) return;
   drag.ghost.style.transform = `translate(${e.clientX}px,${e.clientY - (e.pointerType === 'touch' ? 34 : 0)}px) translate(-50%,-50%)`;
   const c = view.cellAt(e.clientX, e.clientY - (e.pointerType === 'touch' ? 34 : 0));
+  if (drag.cell !== undefined && view.cellAt(e.clientX, e.clientY) !== drag.cell) drag.away = true;
   view.mark(c >= 0 && view.buttons[c].className === 'free' ? c : null);
 });
 function drop(e, cancelled) {
@@ -150,11 +155,11 @@ function drop(e, cancelled) {
   const d = drag; drag = null;
   if (!d.ghost) return;
   d.ghost.remove(); document.body.classList.remove('dragging'); view.mark(null); view.hold(null); $('tray').querySelector('.held')?.classList.remove('held');
-  dragged = true;
-  if (cancelled) return;
+  dragged = true; catchUp();
+  if (cancelled || game.done) return;
   // A finger that slid a little but never left its square or slot meant to tap.
   const finger = view.cellAt(e.clientX, e.clientY), slot = document.elementFromPoint(e.clientX, e.clientY)?.closest('.slot');
-  if (d.cell !== undefined && finger === d.cell) { press(d.cell); return; }
+  if (d.cell !== undefined && finger === d.cell) { if (!d.away) press(d.cell); return; }
   if (d.cell === undefined && slot) { choose(slot.dataset.type); return; }
   const lifted = view.cellAt(e.clientX, e.clientY - (e.pointerType === 'touch' ? 34 : 0)), c = lifted < 0 ? finger : lifted;
   if (c < 0) { if (d.cell !== undefined) takeBack(d.cell); return; }
@@ -191,14 +196,14 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 addEventListener('pagehide', keep);
 function newDay() { const t = today(); if (t !== knownToday) { leftOpen = day; knownToday = t; $('fresh').hidden = Boolean(lesson) || !game?.day || day >= t; if (!$('fresh').hidden) $('today').hidden = true; } }
 setInterval(() => { newDay(); countdown(); }, 1000);
-function countdown() { const ms = msToMidnight(), p = (n) => String(Math.floor(n)).padStart(2, '0'); $('next').textContent = `Next puzzle in ${p(ms / 36e5)}:${p((ms / 6e4) % 60)}:${p((ms / 1000) % 60)}`; }
+function countdown() { const ms = msToMidnight() + (current() > today() ? 864e5 : 0), p = (n) => String(Math.floor(n)).padStart(2, '0'); $('next').textContent = `Next puzzle in ${p(ms / 36e5)}:${p((ms / 6e4) % 60)}:${p((ms / 1000) % 60)}`; }
 
 // --- opening a puzzle ---
 async function openDay(d, { lessons = true } = {}) {
-  const mine = ++request;
+  const asked = ++request;
   let p;
   try { p = await puzzleOf(d); } catch { say('This puzzle could not be loaded. Reload the page to try again.'); return; }
-  if (mine !== request) return;
+  if (asked !== request) return;
   keep(); record.read(); stopClock(); clearTimeout(winTimer);
   day = d; lesson = null; selected = null; kind = 'mirror';
   const todo = lessons ? lessonsFor(p, (id) => record.saw(id)) : [];
@@ -207,20 +212,22 @@ async function openDay(d, { lessons = true } = {}) {
   game.day = d; game.kept = layout(game.save());
   // A solved board whose result was lost: what the board still knows is kept, but not as solved on its day.
   if (game.done && !record.data.results[d]) record.finish(d, { moves: game.moves, ms: game.ms, hints: game.hints, fewest: p.moves, onTime: false });
+  // Solved on another device: this board is for playing it again.
+  if (!game.done && record.data.results[d]) game.replay = true;
   $('number').textContent = `Puzzle ${numberOf(d)}`;
   board(p, d, nice(d), d === today() ? '' : d);
 }
 /** A practice puzzle, from the menu, a link or the last visit. */
 async function openPractice({ level, seed }, { lessons = true } = {}) {
   record.read();
-  const mine = ++request, last = record.data.practice.now, back = last?.level === level && last.seed === seed ? last : null;
+  const asked = ++request, last = record.data.practice.now, back = last?.level === level && last.seed === seed ? last : null;
   keep(); stopClock(); clearTimeout(winTimer);
   let p = null, code = back?.code;
   try { p = code && decode(code); } catch { code = null; }
   if (!p) {
-    const slow = setTimeout(() => { if (mine === request) say('Growing a puzzle for you'); }, 250);
+    const slow = setTimeout(() => { if (asked === request) say('Growing a puzzle for you'); }, 250);
     code = await make(level, seed); clearTimeout(slow);
-    if (mine !== request) return;
+    if (asked !== request) return;
     if (!code) { say('This puzzle could not be made. Check your connection and choose Practice again'); return; }
     p = decode(code);
     // The board before this one stayed playable while the puzzle was being made.
@@ -229,7 +236,7 @@ async function openPractice({ level, seed }, { lessons = true } = {}) {
   lesson = null; selected = null; kind = 'mirror'; day = null;
   const todo = lessons ? lessonsFor(p, (id) => record.saw(id)) : [];
   if (todo.length) { teach(todo, 0, () => openPractice({ level, seed }, { lessons: false })); return; }
-  game = new Game(p, back?.game);
+  game = new Game(p, back?.game ?? mine.load(toHash({ level, seed })));
   game.practice = { level, seed, code }; game.kept = layout(game.save());
   let h = 7; for (const c of level + seed) h = (h * 31 + c.charCodeAt(0)) % 1499;
   board(p, dayOf(h + 1), `Practice, ${levelOf(level).name.toLowerCase()}`, toHash({ level, seed }));
@@ -329,14 +336,14 @@ $('stats-open').onclick = () => {
 $('take').onclick = async () => {
   const url = `${location.origin}${location.pathname}#take=${pack(record.data)}`;
   if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'My Slantlight progress', url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  try { await navigator.clipboard.writeText(url); $('taken').textContent = 'Copied. Open the link on your other device'; }
+  try { await navigator.clipboard.writeText(url); $('taken').textContent = 'Copied. Open the link on your other device. If nothing happens there, open it once more'; }
   catch { $('taken').textContent = 'Copying is blocked here. Select the link below and open it on your other device'; $('take-link').hidden = false; $('take-link').value = url; $('take-link').select(); }
 };
 /** A link with progress from another device was opened. Nothing is added without asking. */
 let bag = null;
 function offer(text) {
   bag = unpack(text);
-  const n = bag && Object.keys(bag.results).length, run = bag && streaks(bag.results, today()).now, more = bag ? Object.values(bag.solved).reduce((x, y) => x + y, 0) : 0;
+  const n = bag && Object.keys(bag.results).length, run = bag && Math.max(streaks(bag.results, today()).now, streaks(bag.results, addDays(today(), 1)).now), more = bag ? Object.values(bag.solved).reduce((x, y) => x + y, 0) : 0;
   $('add-title').textContent = bag ? 'Add your progress?' : 'This link is damaged';
   $('add-text').textContent = bag ? `The link holds ${n} solved ${n === 1 ? 'puzzle' : 'puzzles'}${run > 1 ? `, ${run} days in a row` : ''}${more ? `, and ${more} from practice` : ''}. Results that are already on this device stay.` : 'A part of it is missing, so nothing can be added. Copy the whole link again on your other device.';
   $('add-yes').hidden = !bag; $('add-no').textContent = bag ? 'Not now' : 'Close';
@@ -395,7 +402,8 @@ $('lessons').onclick = (e) => { const i = e.target.dataset.i; if (i !== undefine
 $('fresh').onclick = () => openDay(today());
 
 /** Opens what the address asks for: a day, a practice puzzle, or today. */
-function openAsked() { const h = location.hash.slice(1), p = fromHash(h), take = /^take=([\w-]+)/.exec(h);
+function openAsked() { for (const d of document.querySelectorAll('dialog[open]')) d.close();
+  const h = location.hash.slice(1), p = fromHash(h), take = /^take=([\w-]+)/.exec(h);
   if (take) { openDay(today()).then(() => offer(take[1])); return; }
   if (p) openPractice(p); else openDay(isDay(h) && h >= FIRST_DAY && h <= today() ? h : today()); }
 addEventListener('hashchange', openAsked);

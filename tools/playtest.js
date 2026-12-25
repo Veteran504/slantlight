@@ -128,6 +128,16 @@ const jobs = {
     await c.waitForSelector('#result-open:not([hidden])', { timeout: 5000 }).catch(() => problems.push('tabs: solved in one tab, still open in the other')); await c.click('#archive-open'); check((await c.getAttribute(`[data-day="${d}"]`, 'aria-label')).includes('solved'), 'tabs: Past days does not know');
     await t.context.close();
   },
+  /** Storage that stops working in the middle of a game, a piece dragged away and back, and practice in two tabs. */
+  async odd() {
+    const d = today(), p = await puzzleOf(d), t = await open('odd', { width: 1000, height: 800 }), [c0] = p.solutions[0].placed[0], moves = () => t.page.textContent('#moves'), at = async (c) => { const b = await t.cell(c).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    await t.press(t.cell(c0)); const other = p.solutions[0].placed[1][0]; await t.press(t.cell(other)); const before = await moves(), [x, y] = await at(c0);
+    await t.page.mouse.move(x, y); await t.page.mouse.down(); await t.page.mouse.move(x + 150, y + 40, { steps: 5 }); await t.page.mouse.move(x, y, { steps: 5 }); await t.page.mouse.up(); check((await moves()) === before, `odd: dragging away and back costs a move (${before}, ${await moves()})`);
+    await t.page.goto(`${url}#practice-easy-aaaaa`); await t.page.waitForFunction(() => /Open/.test(document.getElementById('say').textContent)); await t.page.locator('.cells .free').first().click(); const b = await t.context.newPage(); await b.goto(`${url}#practice-easy-bbbbb`); await b.waitForFunction(() => /Open/.test(document.getElementById('say').textContent)); await b.locator('.cells .free').first().click(); await t.page.reload(); await t.page.waitForSelector('.cells .mine', { timeout: 5000 }).catch(() => problems.push('odd: a practice board is lost to another tab')); await b.close();
+    await t.page.goto(url); await t.page.waitForFunction(() => !location.hash.length && document.querySelector('.cells button')); await t.page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('full'); }; }); await t.press(t.page.locator('#reset')); await play(t, p); await t.page.waitForSelector('#result[open]');
+    await t.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await t.page.waitForTimeout(200); check(await t.page.locator('#result-open').isVisible(), 'odd: with full storage a solved board is taken back');
+    await t.context.close();
+  },
   /** Solved after a flight west, when the clock says it is yesterday again. */
   async west() {
     const r = { moves: 4, ms: 9000, hints: 0, fewest: 4, onTime: true }, t = await open('west', { width: 390, height: 844 }, { clock: new Date(2026, 11, 25, 0, 30), results: { '2026-12-23': r, '2026-12-24': r } }), p = await puzzleOf('2026-12-25');
@@ -144,6 +154,14 @@ const jobs = {
     await b.page.goto(link.slice(0, -3)); await b.page.reload(); await b.page.waitForSelector('#add[open]'); check((await b.page.textContent('#add-title')).includes('damaged'), 'take: a cut link is accepted'); await b.press(b.page.locator('#add-no'));
     await b.page.goto(link); await b.page.waitForSelector('#add[open]'); check((await b.page.textContent('#add-text')).includes('2 solved puzzles, 2 days in a row'), `take: ${await b.page.textContent('#add-text')}`); await b.shot('add'); await b.press(b.page.locator('#add-yes'));
     await b.page.waitForFunction(() => !location.hash); await b.press(b.page.locator('#archive-open')); check((await b.page.getAttribute(`[data-day="${day}"]`, 'aria-label')).includes('9 moves'), 'take: the result did not arrive');
+    await b.press(b.page.locator('#archive [data-close]'));
+    // today was solved over there: playing it here is for fun, and the result says so
+    const p = await puzzleOf(today()), both = { [day]: r, [today()]: { moves: 5 + p.moves, ms: 61000, hints: 0, fewest: p.moves, onTime: true } }; await a.page.evaluate((x) => localStorage.setItem('slantlight', JSON.stringify({ seen: ['mirror', 'bolted', 'half', 'moon'], results: x })), both); await a.page.reload();
+    await a.press(a.page.locator('#archive-open')); await a.press(a.page.locator('#stats-open')); await a.press(a.page.locator('#take')); await a.page.waitForFunction(() => document.getElementById('taken').textContent.startsWith('Copied'));
+    await b.page.goto(await a.page.evaluate(() => navigator.clipboard.readText())); await b.page.waitForSelector('#add[open]'); await b.press(b.page.locator('#add-yes')); await b.page.waitForFunction(() => !location.hash); await play(b, p); await b.page.waitForSelector('#result[open]');
+    check((await b.page.textContent('#result-text')).startsWith(`${p.moves} moves`) && (await b.page.textContent('#result-more')).includes(`Your first result, ${5 + p.moves} moves`), `take: played again: ${await b.page.textContent('#result-text')} ${await b.page.textContent('#result-more')}`);
+    // a link over an open result
+    await b.page.evaluate((h) => { location.hash = h; }, new URL(link).hash); await b.page.waitForSelector('#add[open]'); check(!(await b.page.locator('#result').isVisible()), 'take: the old result stays on top'); await b.press(b.page.locator('#add-no'));
     await a.context.close(); await b.context.close();
   },
   async midnight() {

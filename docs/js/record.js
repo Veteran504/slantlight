@@ -1,5 +1,5 @@
 /** What is kept on the device: games in progress, results, streaks. Survives missing, blocked or damaged storage. */
-import { addDays, dayOf, isDay, numberOf, weekday } from './dates.js';
+import { addDays, dayOf, isDay, numberOf, today, weekday } from './dates.js';
 
 export const KEY = 'slantlight';
 /** How many practice addresses are remembered, so that solving one again doesn't count again. */
@@ -43,7 +43,7 @@ export class Record {
     try { stored = clean(this.storage.getItem(KEY)); } catch { this.kept = false; return; }
     // Without storage, or after it was cleared, what this page knows is still the best there is.
     const d = this.data, p = stored.practice;
-    this.data = { results: { ...d.results, ...stored.results }, games: { ...d.games, ...stored.games }, seen: [...new Set([...d.seen, ...stored.seen])],
+    this.data = { results: { ...d.results, ...stored.results }, games: this.kept ? { ...d.games, ...stored.games } : { ...stored.games, ...d.games }, seen: [...new Set([...d.seen, ...stored.seen])],
       practice: { solved: { ...d.practice.solved, ...p.solved }, done: [...new Set([...d.practice.done, ...p.done])].slice(-DONE), now: p.now ?? d.practice.now } };
   }
   /** Applies one change to what is stored now, so that another tab's newer data is never overwritten. */
@@ -72,10 +72,10 @@ export class Record {
   }
   /** Called by the move that solves a practice puzzle. The same address counts once. */
   solvedPractice({ level, seed }) { this.#change(({ practice: p }) => { const id = `${level}-${seed}`; if (p.done.includes(id)) return; p.done = [...p.done, id].slice(-DONE); p.solved[level] = (p.solved[level] ?? 0) + 1; }); }
-  /** Adds what a link from another device holds. Results that are here already stay, unless only the other one was solved on its day. */
+  /** Adds what a link from another device holds. Results that are here already stay; they only learn that the day was solved on time. */
   add({ results, solved, seen }) {
     this.#change((d) => {
-      for (const [day, r] of Object.entries(results)) if (!d.results[day] || (r.onTime && !d.results[day].onTime)) d.results[day] = r;
+      for (const [day, r] of Object.entries(results)) if (!d.results[day]) d.results[day] = r; else if (r.onTime) d.results[day] = { ...d.results[day], onTime: true };
       for (const l of LEVELS) if ((solved[l] ?? 0) > (d.practice.solved[l] ?? 0)) d.practice.solved[l] = solved[l];
       d.seen = [...new Set([...d.seen, ...seen])];
     });
@@ -117,20 +117,21 @@ export function pack({ results, practice, seen }) {
   put(TAUGHT.reduce((n, id, i) => n + (seen.includes(id) ? 2 ** i : 0), 0));
   for (const l of LEVELS) put(practice.solved[l] ?? 0);
   let last = 0;
-  for (const day of Object.keys(results).sort()) { const r = results[day], n = numberOf(day); put(n - last); put(r.fewest); put(r.moves); put(Math.round(r.ms / 1000)); put(r.hints * 2 + Number(r.onTime)); last = n; }
+  for (const day of Object.keys(results).sort()) { const r = results[day], n = numberOf(day); put(n - last); put(r.fewest); put(r.moves); put(Math.floor(r.ms / 1000)); put(r.hints * 2 + Number(r.onTime)); last = n; }
   out.push(out.reduce((x, y) => (x * 31 + y) % 251, 7));
-  return btoa(String.fromCharCode(...out)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return btoa(out.map((n) => String.fromCharCode(n)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-/** What a link holds, or null if it is damaged or cut off. */
-export function unpack(text) {
+/** What a link holds, or null if it is damaged, cut off or can't be true. Tomorrow is possible: it may be that already where the link was made. */
+export function unpack(text, now = today()) {
   let b;
+  const latest = numberOf(now) + 1;
   try { b = Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)); } catch { return null; }
   if (b.length < 7 || b[0] !== 1 || b.at(-1) !== b.slice(0, -1).reduce((x, y) => (x * 31 + y) % 251, 7)) return null;
   let i = 1;
   const end = b.length - 1, get = () => { let n = 0, f = 1; for (;;) { if (i >= end || f > 2 ** 35) throw new RangeError('cut off'); const x = b[i++]; n += (x % 128) * f; f *= 128; if (x < 128) return n; } };
   try {
     const bits = get(), out = { seen: TAUGHT.filter((_, k) => Math.floor(bits / 2 ** k) % 2), solved: Object.fromEntries(LEVELS.map((l) => [l, get()])), results: {} };
-    for (let n = 0; i < end;) { n += get(); const fewest = get(), moves = get(), ms = get() * 1000, h = get(), r = { moves, ms, hints: Math.floor(h / 2), fewest, onTime: h % 2 === 1 }; if (n < 1 || n > 36500 || !goodResult(r)) return null; out.results[dayOf(n)] = r; }
+    for (let n = 0; i < end;) { n += get(); const fewest = get(), moves = get(), ms = get() * 1000, h = get(), r = { moves, ms, hints: Math.floor(h / 2), fewest, onTime: h % 2 === 1 }; if (n < 1 || n > latest || out.results[dayOf(n)] || r.fewest < 1 || r.moves < r.fewest || !goodResult(r)) return null; out.results[dayOf(n)] = r; }
     return Object.values(out.solved).every(whole) ? out : null;
   } catch { return null; }
 }

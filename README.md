@@ -29,7 +29,7 @@ Practice puzzles are made on your device when you ask for them, by the same gene
 
 ## Your results
 
-They stay in your browser's storage. Clearing the browser's data deletes them, and Safari does so by itself when you haven't opened the page for a week of browsing, unless it is on your home screen. "Take them to another device" in "Your stats" makes a link that holds everything: open it on another device, or keep it as a backup. The part after `#` is not sent to any server. A streak counts days solved on their own date, by your own clock.
+They stay in your browser's storage. Clearing the browser's data deletes them, and Safari does so by itself when you haven't opened the page for a week of browsing, unless it is on your home screen. "Take them to another device" in "Your stats" makes a link that holds your results, practice counts and finished lessons, but no half-played boards. Open it on another device, or keep it as a backup. If the other device still has an older version of the game, open the link twice: the first time only fetches the new one. The part after `#` is not sent to any server. A streak counts days solved on their own date, by your own clock.
 
 ## Run it and test it
 

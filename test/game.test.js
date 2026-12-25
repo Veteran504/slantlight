@@ -162,16 +162,20 @@ test('a tab that was only looked at never writes over another one', () => {
   b.keep(day, g(1, 10)); a.keep(day, g(4, 90)); b.keep(day, g(1, 5000), true); assert.deepEqual(new Record(m).game(day), g(4, 90));
   a.keep(day, g(4, 200), true); assert.equal(new Record(m).game(day).ms, 200, 'time alone is kept'); b.read(); assert.equal(b.game(day).moves, 4);
   a.practise(A, g(3, 10)); b.practise(A, g(1, 99), true); assert.equal(new Record(m).data.practice.now.game.moves, 3); b.practise(A, g(3, 99), true); assert.equal(new Record(m).data.practice.now.game.ms, 99);
+  const full = { v: m.v, getItem() { return this.v; }, setItem() { throw new Error('full'); } }, f = new Record(full); f.keep(day, g(5, 300)); f.read(); assert.equal(f.game(day).moves, 5, 'what could not be stored is still newer');
   assert.equal(layout(g(1, 1)), layout(g(1, 2))); assert.notEqual(layout(g(1, 1)), layout(g(2, 1)));
 });
 test('progress travels in a link: exact, short, checked, and never worse than what is there', () => {
   const m = memory(), a = new Record(m); for (let i = 1; i <= 365; i++) if (i % 9) a.finish(dayOf(i), R(i % 5 > 0, { moves: 4 + (i % 13), ms: i * 7000, hints: i % 4, fewest: 4 }));
   for (let i = 0; i < 200; i++) a.solvedPractice({ level: 'hard', seed: `s${i}` }); a.see('moon'); a.see('mirror');
-  const text = pack(a.data), back = unpack(text); assert.match(text, /^[\w-]+$/); assert.ok(text.length < 3000, `${text.length}`);
+  const far = dayOf(365), text = pack(a.data), back = unpack(text, far); assert.match(text, /^[\w-]+$/); assert.ok(text.length < 3000, `${text.length}`);
   assert.deepEqual(back.results, a.data.results); assert.deepEqual(back.solved, { easy: 0, medium: 0, hard: 200, expert: 0 }); assert.deepEqual(back.seen, ['mirror', 'moon']);
   const b = new Record(memory()); b.finish(dayOf(5), R(true, { moves: 77 })); b.finish(dayOf(6), R(false, { moves: 78 })); b.finish(dayOf(10), R(false)); b.solvedPractice({ level: 'easy', seed: 'q' }); b.add(back); b.add(back);
-  assert.equal(b.data.results[dayOf(5)].moves, 77); assert.equal(b.data.results[dayOf(6)].onTime, true); assert.equal(Object.keys(b.data.results).length, Object.keys(a.data.results).length); assert.deepEqual(b.data.practice.solved, { easy: 1, hard: 200 }); assert.ok(b.saw('moon'));
-  for (const bad of ['', 'AQ', '!!', text.slice(0, -1), text.slice(0, 900), text.slice(4), `${text}AAAA`, text.replace(/.$/, (c) => (c === 'A' ? 'Q' : 'A')), 'A'.repeat(5000)]) assert.equal(unpack(bad), null, bad.slice(0, 20));
+  assert.equal(b.data.results[dayOf(5)].moves, 77); assert.equal(b.data.results[dayOf(6)].onTime, true); assert.equal(b.data.results[dayOf(6)].moves, 78, 'the result that was here stays'); assert.equal(Object.keys(b.data.results).length, Object.keys(a.data.results).length); assert.deepEqual(b.data.practice.solved, { easy: 1, hard: 200 }); assert.ok(b.saw('moon'));
+  for (const bad of ['', 'AQ', '!!', text.slice(0, -1), text.slice(0, 900), text.slice(4), `${text}AAAA`, text.replace(/.$/, (c) => (c === 'A' ? 'Q' : 'A')), 'A'.repeat(5000)]) assert.equal(unpack(bad, far), null, bad.slice(0, 20));
   assert.deepEqual(unpack(pack(new Record(memory()).data)).results, {});
-  let s = 5; const rnd = (n) => (s = (s * 48271) % 2147483647) % n; for (let i = 0; i < 3000; i++) { const t = [...text.slice(0, 40 + rnd(80))]; t[rnd(t.length)] = 'AZaz09-_'[rnd(8)]; const u = unpack(t.join('')); if (u) for (const d of Object.keys(u.results)) assert.ok(isDay(d)); }
+  const link = (r, d = '2026-12-20') => pack({ results: { [d]: { moves: 5, ms: 1999, hints: 0, fewest: 5, onTime: true, ...r } }, practice: { solved: {} }, seen: [] });
+  assert.equal(unpack(link(), '2026-12-20').results['2026-12-20'].ms, 1000, 'the clock never jumps up'); assert.ok(unpack(link(), '2026-12-19')); assert.equal(unpack(link(), '2026-12-18'), null, 'a day that has not come'); assert.equal(unpack(link({ fewest: 0 }), far), null); assert.equal(unpack(link({ moves: 4 }), far), null);
+  const many = {}; for (let i = 1; i < 30000; i++) many[dayOf(i)] = { moves: 5, ms: 1, hints: 0, fewest: 5, onTime: true }; assert.ok(pack({ results: many, practice: { solved: {} }, seen: [] }).length > 1e5);
+  let s = 5; const rnd = (n) => (s = (s * 48271) % 2147483647) % n; for (let i = 0; i < 3000; i++) { const t = [...text.slice(0, 40 + rnd(80))]; t[rnd(t.length)] = 'AZaz09-_'[rnd(8)]; const u = unpack(t.join(''), far); if (u) for (const d of Object.keys(u.results)) assert.ok(isDay(d)); }
 });
