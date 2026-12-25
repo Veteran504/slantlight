@@ -6,6 +6,7 @@ import { LESSONS, lessonsFor } from './lessons.js';
 import { fromHash, levelOf, LEVELS, make, prepare, takeNext, toHash } from './practice.js';
 import { clock, DAYS, KEY, layout, pack, Record, shareText, streaks, summary, unpack } from './record.js';
 import { bouquet, flowerArt } from './flowers.js';
+import { scene, setTheme, theme, THEME_KEY, THEMES } from './themes.js';
 import { BoardView, calm, pieceArt } from './view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -90,7 +91,7 @@ function catchUp() {
   game = Object.assign(other, { day: game.day, practice: game.practice, kept: layout(theirs) });
   board(game.p, view.day, $('date').textContent, location.hash.slice(1));
 }
-addEventListener('storage', (e) => { if (e.key === KEY) catchUp(); });
+addEventListener('storage', (e) => { if (e.key === KEY) catchUp(); if (e.key === THEME_KEY) { setTheme(e.newValue); sky(); } });
 /** The day that counts for the streak: today, or the puzzle's own day when the clock was set back over midnight, as on a flight west. */
 const current = () => { const next = addDays(today(), 1); const on = (d) => record.data.results[d]?.onTime; return on(next) && on(today()) ? next : today(); };
 
@@ -400,6 +401,10 @@ $('replay').onclick = replay; $('more').onclick = () => $('practice-open').click
 $('again').onclick = () => { $('result').close(); if (!game.practice) { $('practice-open').click(); return; } const { level } = game.practice; openPractice({ level, seed: takeNext(level) }); };
 $('today').onclick = () => openDay(today());
 $('help-open').onclick = () => show('help');
+$('colours-open').onclick = () => { $('help').close(); $('themes').innerHTML = THEMES.map((t) => `<label><input type="radio" name="theme" value="${t.id}" ${t.id === theme() ? 'checked' : ''}><i></i>${scene(t.id)}<span>${t.name}</span></label>`).join(''); show('colours'); };
+$('themes').onchange = (e) => { setTheme(e.target.value, store); sky(); };
+// These two are opened from inside another window, which is closed by then. The keyboard goes on at the button that led to it.
+for (const [d, from] of [['colours', 'help-open'], ['stats', 'archive-open']]) $(d).addEventListener('close', () => { if (document.activeElement === document.body) $(from).focus({ preventScroll: true }); });
 $('lessons').innerHTML = LESSONS.map((l, i) => `<button type="button" data-i="${i}">${l.title}</button>`).join('');
 $('lessons').onclick = (e) => { const i = e.target.dataset.i; if (i !== undefined) { keep(); $('help').close(); const back = game?.practice, d = day ?? today(); teach([LESSONS[i]], 0, lesson?.then ?? (() => (back ? openPractice(back) : openDay(d)))); } };
 $('fresh').onclick = () => openDay(today());

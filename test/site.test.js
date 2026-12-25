@@ -18,7 +18,7 @@ test('a different flower every day: none comes back within a month, and all take
   for (let i = 1; i <= 6; i++) assert.ok(!/NaN|undefined/.test(bouquet(Array(i).fill({ light: i % 2 }), '2026-12-24')));
 });
 test('text can be read everywhere, also where a band of light runs behind it', () => {
-  const css = read('css/style.css'), sets = [/:root \{([^}]*)\}/, /:root\[data-sky=dusk\] \{([^}]*)\}/, /:root:not\(\[data-sky\]\) \{([^}]*)\}/].map((re) => Object.fromEntries([...re.exec(css)[1].matchAll(/--([\w]+): (#[0-9a-f]{6})\b/g)].map((m) => [m[1], m[2]])));
+  const css = read('css/style.css'), sets = [/:root, \[data-theme=glasshouse\] \{([^}]*)\}/, /:root\[data-sky=dusk\], \[data-sky=dusk\] \[data-theme=glasshouse\] \{([^}]*)\}/, /:root:not\(\[data-sky\]\) \{([^}]*)\}/].map((re) => Object.fromEntries([...re.exec(css)[1].matchAll(/--([\w]+): (#[0-9a-f]{6})\b/g)].map((m) => [m[1], m[2]])));
   const lum = (h) => [0, 1, 2].map((i) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((a, x, i) => a + x * [0.2126, 0.7152, 0.0722][i], 0);
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   assert.deepEqual(sets[1], sets[2], 'dusk is the same before and after the script runs');
@@ -31,5 +31,5 @@ test('every module the page needs is fetched at once, not one after another', ()
 });
 test('the page only uses characters the font was cut down to', () => {
   const kept = /^[\x20-\x7e\n\u00a0\u2018\u2019\u201c\u201d\u2013\u2014\u2026\u00d7\u00b7]*$/, html = read('index.html').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '');
-  assert.match(html, kept); for (const f of ['app.js', 'game.js', 'lessons.js', 'practice.js', 'view.js']) assert.match(read(`js/${f}`), kept, f);
+  assert.match(html, kept); for (const f of ['app.js', 'game.js', 'lessons.js', 'practice.js', 'view.js', 'themes.js']) assert.match(read(`js/${f}`), kept, f);
 });

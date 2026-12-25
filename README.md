@@ -9,6 +9,7 @@ A daily puzzle of light and mirrors. It is day outside and shade inside the glas
 - One new puzzle a day, the same for everyone, changing at midnight on your own clock.
 - About two to five minutes. Monday is gentle, Sunday is not.
 - Half-mirrors, which split the light, join on Wednesday. Moonlight, which opens its own flowers, joins at the weekend. Each comes with a short lesson you play.
+- Five colour themes, under Help: Glasshouse, Blue tiles, Vinery, Brick and High contrast. Each has a day and a dusk side.
 - Play by touch, mouse or keyboard. Sun and moon differ in shape and pattern, not only in colour.
 - A different flower grows every day. Solve the puzzle and it joins your page of past days, where none repeats within a month.
 - Practice as much as you like: four levels, a new puzzle at every tap, and a louvre that lets light through along its slats only. Each practice puzzle has its own address to share, and none counts for your streak.
@@ -56,6 +57,7 @@ The play test has only been run in Edge on Windows, at phone, tablet and desktop
 | `lessons.js` | the short lessons |
 | `flowers.js` | the flower variety of each day |
 | `view.js`, `app.js` | drawing and input |
+| `themes.js`, `early.js` | the colour themes, whose colours are in `css/style.css`; putting the chosen one on the page before it is painted |
 
 ## Credits
 

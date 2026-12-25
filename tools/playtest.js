@@ -7,6 +7,7 @@ import { puzzleOf } from '../docs/js/daily.js';
 import { LESSONS } from '../docs/js/lessons.js';
 import { practice } from '../docs/js/generator.js';
 import { fromHash } from '../docs/js/practice.js';
+import { THEMES } from '../docs/js/themes.js';
 import { addDays, today, weekday } from '../docs/js/dates.js';
 
 const args = process.argv.slice(2), option = (name) => { const at = args.indexOf(name); return at >= 0 ? args.splice(at, 2)[1] : undefined; }, shots = option('--shots') ?? 'shots', only = option('--only');
@@ -209,6 +210,20 @@ const jobs = {
     await look('lesson'); await page.click('#lesson-skip'); await look('board'); await play(t, await puzzleOf(latest(6))); await page.waitForSelector('#result[open]'); await look('result'); await page.click('#result [data-close]');
     for (const d of ['archive', 'stats', 'help', 'practice']) { if (d === 'stats') await page.click('#archive-open'); await page.click(`#${d}-open`); await look(d); await page.click(`#${d} [data-close]`); }
     await page.evaluate(() => { location.hash = 'take=AQ'; }); await page.waitForSelector('#add[open]'); await look('damaged link');
+  },
+  /** Colours: chosen by keyboard, kept, there before the first paint, the same in every tab, and readable by day and at dusk. */
+  async themes() {
+    const t = await open('themes', { width: 360, height: 640 }, { options: { bypassCSP: true } }), { page } = t, now = (p) => p.evaluate(() => document.documentElement.dataset.theme), axe = fs.readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
+    const b = await t.context.newPage(); await b.goto(url); await b.waitForSelector('.cells button'); check((await now(page)) === 'glasshouse', 'themes: the usual look is not the first');
+    await page.click('#help-open'); await page.click('#colours-open'); await page.locator('#themes :checked').focus(); await page.keyboard.press('ArrowDown'); check((await now(page)) === 'tiles', 'themes: arrow keys do not choose');
+    check(await page.evaluate(() => { const e = document.getElementById('colours'); return e.scrollWidth <= e.clientWidth; }), 'themes: too wide'); await b.waitForFunction(() => document.documentElement.dataset.theme === 'tiles', null, { timeout: 4000 }).catch(() => problems.push('themes: another tab does not follow'));
+    await page.keyboard.press('Escape'); await page.waitForTimeout(50); check(await page.evaluate(() => document.activeElement.id) === 'help-open', 'themes: the keyboard loses its place'); check(await page.evaluate(() => document.querySelector('meta[name=theme-color]').content) === '#e3e6e4', 'themes: the colour around the page did not change'); await b.close();
+    const early = await t.context.newPage(); await early.route('**/app.js*', (r) => r.abort()); await early.goto(url); check((await now(early)) === 'tiles', 'themes: the usual colours flash first'); await early.close(); await t.context.close();
+    await Promise.all(THEMES.flatMap(({ id }) => [latest(3), latest(6)].map(async (day) => {
+      const x = await open(`themes ${id}`, { width: 390, height: 844 }, { day, options: { bypassCSP: true } }); await x.page.evaluate((v) => localStorage.setItem('slantlight theme', v), id); await x.page.reload(); await x.page.waitForSelector('.cells button'); await x.page.evaluate(axe);
+      const look = async (n) => { await x.page.waitForTimeout(400); for (const v of await x.page.evaluate(async () => (await window.axe.run()).violations.map((q) => `${q.id} at ${q.nodes[0].target}`))) problems.push(`themes ${id}, ${day === latest(6) ? 'dusk' : 'day'}, ${n}: ${v}`); };
+      await x.press(x.cell((await puzzleOf(day)).solutions[0].placed[0][0])); await look('board'); await x.page.click('#help-open'); await look('help'); await x.page.click('#colours-open'); await look('colours'); await x.context.close();
+    })));
   },
   /** Reading aloud, keyboard focus, a wrong start in a lesson, large text, and a dark device before the puzzles have loaded. */
   async care() {

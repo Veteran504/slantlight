@@ -16,7 +16,7 @@ export const pieceArt = (type, slant, bolted) => (type === 'louvre' ? `<g class=
     ? '<rect class="half" x="-28" y="-5" width="56" height="9" rx="3"/><path class="gap" d="M-17 -.5h7M-3.500 -.5h7M10 -.5h7"/>'
     : '<rect class="glass" x="-28" y="-5" width="56" height="9" rx="3"/><path class="shine" d="M-21 -2h24"/>'}<path class="clip" d="M-25 -5v9M25 -5v9"/></g>`);
 /** A zinc planter with a clipped hedge. The leaves differ from square to square but never from day to day. */
-const planterArt = (cell) => {
+export const planterArt = (cell) => {
   let r = cell * 7919 + 13, leaves = '';
   const rnd = (n) => (r = (r * 48271) % 2147483647) % n;
   for (let i = 0; i < 16; i++) leaves += `<ellipse class="l${rnd(3)}" transform="translate(${(i % 4) * 11 - 16.5 + rnd(5) - 2} ${Math.floor(i / 4) * 11 - 19.5 + rnd(5) - 2}) rotate(${rnd(180)})" rx="7.500" ry="3.800"/>`;
