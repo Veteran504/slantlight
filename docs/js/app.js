@@ -47,7 +47,8 @@ function draw(options) {
   $('undo').disabled = game.done || !game.past.length;
   $('reset').disabled = game.done || (!game.placed.size && !game.turned.size);
   $('hint').disabled = game.done;
-  document.querySelector('.tools').hidden = game.done && !lesson;
+  // Once it is solved there is nothing left to put down.
+  document.querySelector('.tools').hidden = $('tray').hidden = game.done && !lesson;
   // The tray was drawn anew and buttons may have gone dim: keyboard focus must not get lost.
   if (slot) $('tray').querySelector(`[data-type=${slot}]:not(:disabled)`)?.focus({ preventScroll: true });
   if ((slot && !document.activeElement?.closest('.slot')) || (focus?.disabled && focus.closest('.tools'))) view.focusBoard();
@@ -58,20 +59,29 @@ function acted(ok) {
   view.mark(null);
   const ms = draw(), left = game.p.flowers.length - game.light.lit.size;
   startClock(); keep();
-  if (game.done) win(ms); else say(`${game.p.flowers.length - left} of ${game.p.flowers.length} flowers open`);
+  if (game.done) win(ms); else say(progress());
 }
 /** A game knows its own day; a lesson has none and is never saved. */
 function keep() {
-  if (!game || !(game.moves || game.hints || game.done)) return;
+  // A puzzle played again is for fun: the first result stays.
+  if (!game || game.replay || !(game.moves || game.hints || game.done)) return;
   if (game.day) record.keep(game.day, game.save()); else if (game.practice) record.practise(game.practice, game.save());
 }
+
+/** How far the puzzle is, in words. */
+const progress = () => { const n = game.p.flowers.length, open = game.light.lit.size; return n === 1 ? 'The flower is still closed' : `${open} of ${n} flowers open`; };
 
 // --- what the player does ---
 function press(cell) {
   if (!game || game.done) return;
   const piece = game.pieces.get(cell);
   if (piece) { selected = piece.bolted ? null : cell; acted(game.turn(cell)); return; }
-  if (view.buttons[cell].classList.contains('shut')) { selected = null; draw({ still: true }); return; }
+  if (view.buttons[cell].classList.contains('shut')) {
+    const i = game.p.flowers.findIndex((f) => f.cell === cell);
+    selected = null; draw({ still: true });
+    say(i < 0 ? 'Planters stop the light' : game.light.lit.has(i) ? 'This flower is open. Light goes on through it' : `This flower opens for ${game.p.flowers[i].light ? 'moonlight' : 'sunlight'}`);
+    return;
+  }
   if (!(game.left[kind] > 0)) {
     say('Your tray is empty. Take a piece back, or drag one to another square');
     $('tray').classList.remove('nudge'); void $('tray').offsetWidth; $('tray').classList.add('nudge');
@@ -82,7 +92,7 @@ function press(cell) {
 }
 function takeBack(cell) { if (game.placed.has(cell)) { const t = game.placed.get(cell).type; if (game.lift(cell)) { selected = null; kind = t; acted(true); } } }
 function undo() { if (game.undo()) { selected = null; acted(true); } }
-function reset() { if (game.reset()) { selected = null; acted(true); } }
+function reset() { if (game.reset()) { selected = null; acted(true); if (game.moves && !lesson) say(`Cleared. ${game.moves === 1 ? 'Your move still counts' : `Your ${game.moves} moves still count`}`); } }
 function hint() { const h = game.hint(); if (h) { startClock(); keep(); view.mark(h.cell); say(h.text, `Row ${Math.floor(h.cell / game.p.w) + 1}, column ${(h.cell % game.p.w) + 1}`); view.buttons[h.cell].scrollIntoView?.({ block: 'nearest' }); } }
 
 /** Dragging works from the tray and between squares; a press without movement is a tap. */
@@ -151,9 +161,12 @@ addEventListener('keydown', (e) => {
 });
 
 // --- time ---
-function startClock() { if (!ticking && !lesson && !game.done && document.visibilityState === 'visible') { let last = performance.now(); ticking = setInterval(() => { const n = performance.now(); game.ms += Math.min(n - last, 2000); last = n; }, 500); } }
+function startClock() { if (!ticking && !lesson && !game.done && document.visibilityState === 'visible') { let last = performance.now(); ticking = setInterval(() => { const n = performance.now(); if (n - lastSeen < 120e3) game.ms += Math.min(n - last, 2000); last = n; }, 500); } }
+/** Thinking counts, a page left open doesn't: after two minutes without a sign of the player the clock waits. */
+let lastSeen = 0;
+for (const t of ['pointerdown', 'pointermove', 'keydown', 'scroll', 'visibilitychange']) document.addEventListener(t, () => { lastSeen = performance.now(); }, { passive: true, capture: true });
 function stopClock() { clearInterval(ticking); ticking = null; }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { stopClock(); keep(); } else { if (game?.moves) startClock(); newDay(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { stopClock(); keep(); } else { if (game) startClock(); newDay(); } });
 addEventListener('pagehide', keep);
 function newDay() { const t = today(); if (t !== knownToday) { leftOpen = day; knownToday = t; $('fresh').hidden = Boolean(lesson) || !game?.day || day === t; } }
 setInterval(() => { newDay(); countdown(); }, 1000);
@@ -200,17 +213,18 @@ async function openPractice({ level, seed }, { lessons = true } = {}) {
 }
 /** Shows a puzzle that is ready to be played (or was solved before). */
 function board(p, flower, title, hash) {
-  $('date').textContent = title; $('number').hidden = !game.day; $('today').hidden = Boolean(game.day);
+  const past = !game.day || game.day !== today();
+  $('date').textContent = title; $('number').hidden = past; $('today').hidden = !past;
   $('lesson').hidden = true; document.body.classList.remove('teaching');
   $('fresh').hidden = !game.day || day === today() || day !== leftOpen;
   if (location.hash !== (hash && `#${hash}`)) history.replaceState(null, '', location.pathname + location.search + (hash && `#${hash}`));
   sky(); view.rest(); view.show(p, flower); draw(first && !game.done ? { arrive: true } : { still: true }); first = false;
-  $('result-open').hidden = !game.done;
+  $('result-open').hidden = $('after').hidden = !game.done;
   // The button that led here may be gone. Whoever uses the keyboard goes on at the board.
   const at = document.activeElement; if (!opening && (at === document.body || !at?.getClientRects().length)) view.focusBoard();
   opening = false;
-  if (game.done) { view.celebrate(); say('Every flower is open'); }
-  else { if (game.moves) startClock(); say(game.moves ? `${game.light.lit.size} of ${p.flowers.length} flowers open` : `Open ${p.flowers.length} flowers. Fewest moves: ${p.moves}`); }
+  if (game.done) { view.celebrate(); say(solvedLine()); }
+  else { lastSeen = performance.now(); startClock(); say(game.moves ? progress() : `Open ${p.flowers.length} flowers. Fewest moves: ${p.moves}`); }
 }
 function teach(list, i, then) {
   stopClock(); clearTimeout(winTimer); request++;
@@ -218,8 +232,8 @@ function teach(list, i, then) {
   lesson = { list, i, then }; selected = null; kind = l.p.tray.half ? 'half' : 'mirror';
   game = new Game(l.p);
   document.body.classList.add('teaching');
-  $('lesson').hidden = false; $('lesson-title').textContent = l.title; $('lesson-text').textContent = l.say;
-  $('lesson-next').hidden = true; $('lesson-skip').hidden = false; $('result-open').hidden = true; $('fresh').hidden = true;
+  $('lesson').hidden = false; $('lesson-title').textContent = l.title; $('lesson-text').textContent = l.say; $('lesson').style.minHeight = ''; $('lesson-count').textContent = list.length > 1 ? `Lesson ${i + 1} of ${list.length}` : '';
+  $('lesson-next').hidden = true; $('lesson-skip').hidden = false; $('result-open').hidden = $('after').hidden = true; $('fresh').hidden = true;
   $('date').textContent = 'Lesson'; $('number').textContent = `${i + 1} of ${list.length}`;
   sky(); view.rest(); view.show(l.p); draw(first ? { arrive: true } : { still: true }); first = false; say('');
 }
@@ -231,15 +245,19 @@ function leaveLesson(all) {
 $('lesson-next').onclick = () => leaveLesson(false);
 $('lesson-skip').onclick = () => leaveLesson(true);
 
+/** The line under a solved puzzle, with the streak on the day itself. */
+function solvedLine() { const n = streaks(record.data.results, today()).now; return `Every flower is open${game.day === today() && n > 1 ? `. ${n} days in a row` : ''}`; }
+/** The same puzzle once more. */
+function replay() { const old = game; clearTimeout(winTimer); game = new Game(old.p); Object.assign(game, { day: old.day, practice: old.practice, replay: true }); selected = null; $('result').close(); board(old.p, view.day, $('date').textContent, location.hash.slice(1)); }
 function win(ms) {
   stopClock(); selected = null;
   if (lesson) {
-    winTimer = setTimeout(() => { view.celebrate(); $('lesson-text').textContent = lesson.list[lesson.i].done; $('lesson-next').textContent = lesson.i + 1 < lesson.list.length ? 'Next lesson' : 'Play'; $('lesson-next').hidden = false; $('lesson-skip').hidden = true; $('lesson-next').focus(); say('Solved'); }, ms + 120);
+    winTimer = setTimeout(() => { view.celebrate(); $('lesson').style.minHeight = `${$('lesson').offsetHeight}px`; $('lesson-text').textContent = lesson.list[lesson.i].done; $('lesson-next').textContent = lesson.i + 1 < lesson.list.length ? 'Next lesson' : 'Play'; $('lesson-next').hidden = false; $('lesson-skip').hidden = true; $('lesson-next').focus(); say('Solved'); }, ms + 120);
     return;
   }
-  if (game.practice) record.solvedPractice(game.practice.level);
-  if (game.day) record.finish(day, { moves: game.moves, ms: Math.round(game.ms), hints: game.hints, fewest: game.p.moves, onTime: day === today() });
-  keep(); say('Every flower is open'); $('result-open').hidden = false;
+  if (game.practice && !game.replay) record.solvedPractice(game.practice.level);
+  if (game.day && !game.replay) record.finish(day, { moves: game.moves, ms: Math.round(game.ms), hints: game.hints, fewest: game.p.moves, onTime: day === today() });
+  keep(); say(solvedLine()); $('result-open').hidden = $('after').hidden = false;
   winTimer = setTimeout(() => { view.celebrate(); winTimer = setTimeout(showResult, calm() ? 300 : 1300); }, ms + 120);
 }
 
@@ -247,13 +265,14 @@ function win(ms) {
 const show = (id) => { const d = $(id); if (!d.open) d.showModal(); };
 for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', (e) => { const r = d.getBoundingClientRect(), out = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; if ((e.target === d && out) || e.target.closest('[data-close]')) d.close(); });
 function showResult() {
-  const daily = Boolean(game.day), r = (daily && record.data.results[day]) || { moves: game.moves, ms: game.ms, hints: game.hints, fewest: game.p.moves, onTime: false }, extra = r.moves - r.fewest;
+  const daily = Boolean(game.day), r = (daily && !game.replay && record.data.results[day]) || { moves: game.moves, ms: game.ms, hints: game.hints, fewest: game.p.moves, onTime: false }, extra = r.moves - r.fewest;
   $('result-title').textContent = extra <= 0 ? 'Not a move wasted' : extra <= 3 ? 'All in bloom' : 'You got there';
   $('result-flowers').innerHTML = bouquet(game.p.flowers, view.day);
-  $('again').hidden = daily; $('share').textContent = daily ? 'Share result' : 'Share this puzzle'; $('share').className = daily ? 'main' : 'quiet'; $('next').hidden = !daily;
+  $('again').textContent = daily ? 'Practice puzzles' : 'Next puzzle'; $('again').className = daily ? 'quiet' : 'main'; $('share').textContent = daily ? 'Share result' : 'Share this puzzle'; $('share').className = daily ? 'main' : 'quiet'; $('next').hidden = !daily;
+  $('again').style.order = daily ? 1 : 0;
   $('result-text').textContent = extra <= 0 ? `${r.moves} moves, the fewest possible` : `${r.moves} moves. The fewest possible is ${r.fewest}`;
   const run = streaks(record.data.results, today()).now;
-  $('result-more').textContent = `${clock(r.ms)}, ${r.hints ? `${r.hints} ${r.hints === 1 ? 'hint' : 'hints'}` : 'no hints'}${daily && run > 1 ? `, ${run} days in a row` : ''}`;
+  $('result-more').textContent = `${clock(r.ms)}, ${r.hints ? `${r.hints} ${r.hints === 1 ? 'hint' : 'hints'}` : 'no hints'}${day === today() && run ? `, ${run} ${run === 1 ? 'day' : 'days'} in a row` : ''}${game.replay && daily ? `. Your first result, ${record.data.results[day]?.moves} moves, is the one that is kept` : daily && day !== today() ? ". Past days don't count for your streak" : ''}`;
   $('plain').hidden = true;
   $('copied').textContent = record.kept ? '' : `This browser is not letting the page save, so your ${daily ? 'streak' : 'progress'} will be lost when you leave`;
   countdown(); show('result');
@@ -300,7 +319,8 @@ $('practice-open').onclick = () => {
 };
 $('carry-on').onclick = () => { $('practice').close(); openPractice(record.data.practice.now); };
 $('levels').onclick = (e) => { const level = e.target.closest('button')?.dataset.level; if (level) { $('practice').close(); openPractice({ level, seed: takeNext(level) }); } };
-$('again').onclick = () => { $('result').close(); const { level } = game.practice; openPractice({ level, seed: takeNext(level) }); };
+$('replay').onclick = replay; $('more').onclick = () => $('practice-open').click();
+$('again').onclick = () => { $('result').close(); if (!game.practice) { $('practice-open').click(); return; } const { level } = game.practice; openPractice({ level, seed: takeNext(level) }); };
 $('today').onclick = () => openDay(today());
 $('help-open').onclick = () => show('help');
 $('lessons').innerHTML = LESSONS.map((l, i) => `<button type="button" data-i="${i}">${l.title}</button>`).join('');

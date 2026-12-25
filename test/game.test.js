@@ -115,3 +115,19 @@ test('practice addresses', () => {
   for (const x of ['', 'practice-hard-', 'practice-huge-abc', 'practice-hard-ABC', 'practice-hard-a/b', '2026-12-24', 'practice-easy-aaaaaaaaaaaaa']) assert.equal(fromHash(x), null, x);
   for (let i = 0; i < 50; i++) assert.ok(fromHash(toHash({ level: 'expert', seed: newSeed() })));
 });
+test('hints follow the light: the first wrong thing it meets comes first', async () => {
+  const q = await puzzleOf('2026-12-09'), g0 = new Game(q), lit = new Set(g0.light.steps.map((x) => x.cell));
+  const sol = q.solutions.find((s) => s.placed.some(([c]) => lit.has(c))), [c, x] = sol.placed.find(([k]) => lit.has(k));
+  const lean = new Game(q); lean.put(c, x.type, 1 - x.slant); const h = lean.hint(); assert.equal(h.cell, c); assert.match(h.text, /lean the other way/);
+  const fri = await puzzleOf('2026-12-25'), f = new Game(fri), first = new Set(f.light.steps.map((y) => y.cell)), s = fri.solutions[0], half = s.placed.find(([, y]) => y.type === 'half');
+  if (first.has(half[0])) { f.put(half[0], 'mirror', half[1].slant); assert.match(f.hint().text, /other kind/); }
+  for (const p of [q, fri]) for (let seed = 1; seed < 40; seed++) { // any mess, then nothing but hints
+    let r = seed * 7919; const rnd = (n) => (r = (r * 48271) % 2147483647) % n, g = new Game(p); for (let i = 0; i < 6; i++) { g.put(rnd(49), rnd(4) ? 'mirror' : 'half', rnd(2)); if (p.bolted.length) g.turn(p.bolted[rnd(p.bolted.length)].cell); }
+    for (let i = 0; i < 40 && !g.done; i++) { const { cell, text } = g.hint(), want = p.solutions.map((z) => new Map(z.placed).get(cell)).find(Boolean); if (/square empty|other kind/.test(text)) g.lift(cell); else if (/belongs/.test(text)) g.put(cell, g.left[want.type] ? want.type : want.type === 'half' ? 'mirror' : 'half', want.slant); else g.turn(cell); }
+    assert.ok(g.done, `seed ${seed}`);
+  }
+});
+test('taking a piece back is free, also when it had to be tapped first', () => {
+  const g = new Game(p), a = free(g, 0), b = free(g, 1); g.put(a, 'mirror'); g.put(b, 'mirror'); g.turn(a); assert.equal(g.moves, 3); g.lift(a); assert.equal(g.moves, 2);
+  g.put(a, 'mirror'); g.turn(b); g.turn(a); g.turn(b); g.lift(a); assert.equal(g.moves, 6, 'only the last tap is given back'); g.lift(b); assert.equal(g.moves, 6);
+});
